@@ -150,7 +150,7 @@
     "eslint-plugin-import": "2.32.0",
     "eslint-plugin-prettier": "5.5.6",
     "eslint-plugin-solid": "0.14.5",
-    "glob": "14.0.2",
+    "glob": "14.0.6",
     "node-gyp": "12.2.0",
     "ts-morph": "27.0.2",
     "typescript": "5.9.3",
@@ -160,7 +160,7 @@
     "vite-plugin-inspect": "11.3.3",
     "vite-plugin-resolve": "2.5.2",
     "vite-plugin-solid": "2.11.14",
-    "ws": "8.21.0"
+    "ws": "8.23.0"
   },
   "auto-changelog": {
     "hideCredit": true,
