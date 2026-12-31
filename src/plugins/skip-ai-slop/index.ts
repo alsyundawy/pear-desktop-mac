@@ -132,6 +132,7 @@ let video: HTMLVideoElement | null = null;
 let lastCheckedId: string | null = null;
 let recentSkips: number[] = [];
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
+let startGeneration = 0;
 
 const has = (o: Record<string, BlacklistEntry>, k: string) =>
   Object.hasOwn(o, k);
@@ -1330,9 +1331,11 @@ export default createPlugin({
       tools: ListTools,
     },
     async start(context) {
+      const gen = ++startGeneration;
       listenForListTools();
       savePluginConfig = context.setConfig;
       const cfg = await context.getConfig();
+      if (gen !== startGeneration) return;
       config = { ...defaultConfig, ...cfg };
       rebuildKeywords();
       active = true;
@@ -1369,6 +1372,7 @@ export default createPlugin({
     },
 
     stop() {
+      startGeneration++;
       active = false;
       stopListeningForListTools();
       if (refreshTimer) {

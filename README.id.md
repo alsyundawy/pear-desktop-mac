@@ -83,7 +83,7 @@
 | :--- | :--- | :--- |
 | **Multi-Engine Ad Blocker** | `@ghostery/adblocker-electron@2.20.7` + 27 daftar vendor + `AdSpeedup`. | Bebas iklan pre-roll, mid-roll, popup, dan banner. |
 | **SponsorBlock** | API REST SponsorBlock dengan toggle 8 kategori dan caching non-blocking. | Otomatis melewati intro, outro, dan sponsor. |
-| **Synced Lyrics** | Multi-provider (YouTube Music, LRCLib, LRCHub, SimpMusic, MusixMatch, Genius, Megalobiz) dengan allowlist HTTPS SSRF. | Lirik tersinkronisasi per baris/kata dengan glow ramah compositor. |
+| **Synced Lyrics** | Multi-provider (YouTube Music, LRCLib, MusixMatch, LRCHub, SimpMusic) dengan allowlist HTTPS SSRF (7 host aktif). | Lirik tersinkronisasi per baris/kata dengan glow ramah compositor. |
 | **Equalizer 11-Band** | Equalizer parametrik BiquadFilter 11-band dengan kurva SVG real-time & trim output. | Penyetelan audio presisi tanpa clipping. |
 | **Server MCP (Opt-in)** | Endpoint `/mcp` berbasis `@modelcontextprotocol/sdk@1.32.3` (49 tool aktif). | Kontrol aman dari asisten AI dengan autentikasi token & redaksi rahasia. |
 | **Filter Konten** | `skip-ai-slop`, `sfw-music`, `prefer-song`, dan `audio-track`. | Menyaring konten eksplisit, audio dubbing otomatis, dan spam AI. |
@@ -97,8 +97,8 @@ Paket distribusi macOS dibangun otomatis melalui GitHub Actions untuk rilis tag 
 
 | Arsitektur Target | Tipe Paket | OS Minimum | Nama File Artefak | Ukuran | Digest SHA-256 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Apple Silicon (ARM64)** | `.dmg` / `.zip` | macOS 12+ | `YouTube.Music-3.11.10-arm64.dmg` | *CI Build* | *Lihat Aset Rilis v3.11.10* |
-| **Intel x64** | `.dmg` / `.zip` | macOS 12+ | `YouTube.Music-3.11.10-x64.dmg` | *CI Build* | *Lihat Aset Rilis v3.11.10* |
+| **Apple Silicon (ARM64)** | `.dmg` / `.zip` | macOS 12+ | `YouTube.Music-3.11.10-arm64.dmg` | 121.50 MiB | `403890009071bed39f2a049f01e62c86510ff0fee78f3efcc62b06c2f51d2edc` |
+| **Intel x64** | `.dmg` / `.zip` | macOS 12+ | `YouTube.Music-3.11.10-x64.dmg` | 127.14 MiB | `fabfb8a9bf15393669841bff5a349ecc9ded5ec996e811521bbf388711d02fd0` |
 
 > **Catatan kompatibilitas Electron:** `v3.11.10` menggunakan **Electron `43.10.1`**, seri rilis terakhir yang masih mendukung **macOS 12 Monterey** (Electron 44+ memerlukan macOS 13 Ventura).
 
@@ -146,11 +146,11 @@ Rilis `v3.11.10` diaudit berdasarkan **30 pilar rekayasa dalam 7 tier** (rincian
 
 - **Tier 1 — Kebenaran**: `typecheck` 0 error, test `tsc` 0 error, perbaikan deadlock preload & race kondisi plugin.
 - **Tier 2 — Sumber Daya & Konkurensi**: Penyatuan `AudioContext`, Mutex IPC pada `api-server`, pembersihan listener/timer/observer/MediaStream/WebGL.
-- **Tier 3 — Kebersihan Kode**: Penghapusan file mati (`music-together/queue/{client,sha1hash}.ts`), IPC mati (`image-path-to-data-url`), dan ekstraksi `loadProductionRenderer()`.
+- **Tier 3 — Kebersihan Kode**: Penghapusan file mati (`music-together/queue/{client,sha1hash}.ts`, `synced-lyrics/providers/{LyricsGenius,Megalobiz}.ts`), IPC mati (`image-path-to-data-url`), dan ekstraksi `loadProductionRenderer()`.
 - **Tier 4 — Keamanan & Kepercayaan**: **0 kerentanan** pada `pnpm audit --audit-level=low`, gate autentikasi `/mcp`, mitigasi SSRF `synced-lyrics`, escape XML CWE-91, validasi SOCKS5, dan proteksi prototype pollution.
 - **Tier 5 — Arsitektur & Struktur**: Kompatibilitas `@jellybrick/mpris-service@2.2.4`, pemisahan main/preload/renderer.
 - **Tier 6 — Kompatibilitas**: Electron `43.10.1` (macOS 12+), CSS responsif 320px–4K.
-- **Tier 7 — Kualitas & Pengujian**: `oxlint` 0 error/0 peringatan (292 file), ESLint 0 error, `98/98` unit test Playwright lulus.
+- **Tier 7 — Kualitas & Pengujian**: `oxlint` 0 error/0 peringatan (290 file), ESLint `--max-warnings=0` (0 error/0 peringatan), `100/100` unit & 18-viewport responsif Chromium Playwright lulus.
 
 ---
 
@@ -163,7 +163,8 @@ Sorotan utama `v3.11.10` (01 Januari 2027):
 - **Pembaruan Keamanan & Dependensi**: 19 temuan `pnpm audit` diturunkan menjadi **0 kerentanan**; upgrade `electron@43.10.1`, `@ghostery/adblocker-electron*@2.20.7`, `@hono/*` + `hono@4.13.28`, `i18next@26.7.2`, `@modelcontextprotocol/sdk@1.32.3`, `youtubei.js@18.3.0`, `zod@4.6.7`, `solid-js@1.9.21`, `electron-builder*@26.18.0`, `@playwright/test@1.66.1`, `typescript-eslint@8.79.0`, `glob@15.0.20`, `node-gyp@13.2.0`, dan `oxlint@1.100.0`.
 - **Pembaruan GitHub Actions**: `actions/checkout@v7` (`MegaLinter.yml`), `actions/dependency-review-action@v5`, `anthropics/claude-code-action@v1.0.298`, `reviewdog/action-setup` `v1.5.0` SHA, serta default input `v3.11.10` pada workflow build & rilis macOS.
 - **Keamanan & Pengkabelan API/MCP**: Menambahkan autentikasi wajib pada `/mcp`, menyelesaikan seluruh operasi stub pada `createDefaultOperations` (49 tool), menambahkan `requestIpcResponse` berbasis mutex, serta menutup celah SSRF, XML injection, arbitrary file read IPC, dan SOCKS5 bounds.
-- **Perbaikan Inti & Plugin**: Memperbaiki injeksi CSS produksi (`youtube-music.css` 22.68 kB), `AudioContext` tunggal, bridge `setNetFetch` pada `synced-lyrics`, patch `kuromoji@0.1.2`, kompatibilitas MPRIS `2.2.4`, kebocoran memori/listener lintas plugin, serta responsivitas & aksesibilitas CSS/HTML.
+- **Perbaikan Inti & Plugin**: Memperbaiki injeksi CSS produksi (`youtube-music.css` 22.68 kB), `AudioContext` tunggal, bridge `setNetFetch` pada `synced-lyrics`, patch `kuromoji@0.1.2`, kompatibilitas MPRIS `2.2.4`, `ambient-mode` GPU `drawImage` (menghapus `getImageData`), cleanup `crossfade`/`skip-ai-slop`/`store.ts`/`rm3.js`, token fallback `--sui-*` equalizer, penghapusan semua 107 peringatan ESLint, serta pengujian responsif 18 viewport (320px–4K).
+- **Pipeline CI/Keamanan Tanpa Duplikat**: Menambahkan `.github/workflows/ci.yml` (`typecheck`, `oxlint`, `eslint --max-warnings=0`, `pnpm build`, Playwright unit/responsif, `pnpm audit --audit-level=low`, dan `zizmor` v0.10.0), menghapus pemicu duplikat `tags` di `build-macos.yml`, memindahkan `codeql.yml`/`dependency-review.yml`/`reviewdog.yml`/`issue-triage.yml` ke `ubuntu-latest`, serta menfokuskan `super-linter.yml` ke `CSS`, `HTML`, `BASH`, dan `NIX`.
 
 ---
 

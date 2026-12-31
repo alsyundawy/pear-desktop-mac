@@ -120,9 +120,10 @@ export class LastFmScrobbler extends ScrobblerBase {
     }
 
     // This adds one scrobbled song to last.fm
+    const nowSec = Date.now() / 1000;
     const data = {
       method: 'track.scrobble',
-      timestamp: Math.trunc(Date.now() / 1000 - (songInfo.elapsedSeconds ?? 0)),
+      timestamp: Math.trunc(nowSec - (songInfo.elapsedSeconds ?? 0)),
     };
     this.postSongDataToAPI(songInfo, config, data, setConfig).catch(
       (err: unknown) => {

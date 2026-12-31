@@ -47,10 +47,9 @@ jobs:
           # To report GitHub Actions status checks
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VALIDATE_ALL_CODEBASE: false
-          FILTER_REGEX_EXCLUDE: "(src/i18n/.*|dist/.*|pack/.*|patches/.*)"
-          VALIDATE_MARKDOWN: true
-          VALIDATE_YAML: true
+          FILTER_REGEX_EXCLUDE: "(src/i18n/.*|dist/.*|pack/.*|patches/.*|src/index\\.html|src/plugins/.*/templates/.*\\.html)"
+          # Run only checks not already covered by MegaLinter or ci.yml
+          VALIDATE_CSS: true
+          VALIDATE_HTML: true
           VALIDATE_BASH: true
-          VALIDATE_JSON: true
-          VALIDATE_EDITORCONFIG: true
-          VALIDATE_GITHUB_ACTIONS: true
+          VALIDATE_NIX: true

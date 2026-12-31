@@ -593,7 +593,8 @@ async function iterableStreamToProcessedUint8Array(
           }),
           ratio,
         );
-        increasePlaylistProgress(0.15 + ratio * 0.85);
+        const conversionShare = ratio * 0.85;
+        increasePlaylistProgress(0.15 + conversionShare);
       });
 
       const safeVideoNameWithExtension = `${safeVideoName}.${extension}`;
@@ -841,7 +842,8 @@ export async function downloadPlaylist(givenUrl?: string | URL) {
 
   const increaseProgress = (itemPercentage: number) => {
     const currentProgress = (counter - 1) / (items.length ?? 1);
-    const newProgress = currentProgress + progressStep * itemPercentage;
+    const itemProgress = progressStep * itemPercentage;
+    const newProgress = currentProgress + itemProgress;
     win.setProgressBar(newProgress);
   };
 

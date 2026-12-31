@@ -27,10 +27,14 @@ export function interpolatedResponse(
     );
   if (nodes.length === 0) return [];
   if (nodes.length === 1) {
-    return Array.from({ length: points }, (_, index) => ({
-      frequency: 20 * (22050 / 20) ** (index / Math.max(1, points - 1)),
-      db: nodes[0].y,
-    }));
+    return Array.from({ length: points }, (_, index) => {
+      const ratio = index / Math.max(1, points - 1);
+      const scale = (22050 / 20) ** ratio;
+      return {
+        frequency: 20 * scale,
+        db: nodes[0].y,
+      };
+    });
   }
 
   const intervals = nodes
@@ -49,19 +53,21 @@ export function interpolatedResponse(
     if (left * right <= 0) {
       slopes[index] = 0;
     } else {
-      const leftWeight = 2 * intervals[index] + intervals[index - 1];
-      const rightWeight = intervals[index] + 2 * intervals[index - 1];
-      slopes[index] =
-        (leftWeight + rightWeight) / (leftWeight / left + rightWeight / right);
+      const doubledCurrent = 2 * intervals[index];
+      const doubledPrev = 2 * intervals[index - 1];
+      const leftWeight = doubledCurrent + intervals[index - 1];
+      const rightWeight = intervals[index] + doubledPrev;
+      const denomLeft = leftWeight / left;
+      const denomRight = rightWeight / right;
+      slopes[index] = (leftWeight + rightWeight) / (denomLeft + denomRight);
     }
   }
 
   const sampleXs = new Set<number>();
   for (let index = 0; index < points; index += 1) {
-    sampleXs.add(
-      Math.log(20) +
-        ((Math.log(22050) - Math.log(20)) * index) / Math.max(1, points - 1),
-    );
+    const span =
+      ((Math.log(22050) - Math.log(20)) * index) / Math.max(1, points - 1);
+    sampleXs.add(Math.log(20) + span);
   }
   for (const node of nodes) sampleXs.add(node.x);
 
@@ -82,11 +88,18 @@ export function interpolatedResponse(
       const t = (x - left.x) / h;
       const t2 = t * t;
       const t3 = t2 * t;
-      const db =
-        (2 * t3 - 3 * t2 + 1) * left.y +
-        (t3 - 2 * t2 + t) * h * slopes[segment] +
-        (-2 * t3 + 3 * t2) * right.y +
-        (t3 - t2) * h * slopes[segment + 1];
+      const twoT3 = 2 * t3;
+      const threeT2 = 3 * t2;
+      const twoT2 = 2 * t2;
+      const h00 = twoT3 - threeT2 + 1;
+      const h10 = t3 - twoT2 + t;
+      const h01 = threeT2 - twoT3;
+      const h11 = t3 - t2;
+      const term1 = h00 * left.y;
+      const term2 = h10 * h * slopes[segment];
+      const term3 = h01 * right.y;
+      const term4 = h11 * h * slopes[segment + 1];
+      const db = term1 + term2 + term3 + term4;
       return { frequency: Math.exp(x), db };
     });
 }

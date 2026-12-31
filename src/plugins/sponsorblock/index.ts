@@ -127,7 +127,8 @@ const positionHoverLabel = () => {
     label.style.backgroundColor =
       getComputedStyle(tooltipElement).backgroundColor;
   }
-  const centerX = hasTooltip ? tooltip.x + tooltip.width / 2 : hovered.pointerX;
+  const halfTooltipWidth = hasTooltip ? tooltip.width / 2 : 0;
+  const centerX = hasTooltip ? tooltip.x + halfTooltipWidth : hovered.pointerX;
   const top = hasTooltip
     ? tooltip.y - label.offsetHeight - 6
     : hovered.trackTop - label.offsetHeight - 6;

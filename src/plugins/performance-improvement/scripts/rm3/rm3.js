@@ -363,7 +363,7 @@ export const injectRm3 = () => {
 
       // 16,777,216
       if (hookTos.size > 777216) hookTos.clear(); // just debug usage, dont concern
-      if (operations.size > 7777216) {
+      if (operations.size > 100000) {
         // extremely old elements in operations mean they have no attach/detach action. so no reuse as well. they are just trash in memory.
         // as no checking of the weakRef.deref() being null or not, those trash could be already cleaned. However we don't concern this.
         // (not to count whether they are actual memory trash or not)
@@ -754,8 +754,11 @@ export const injectRm3 = () => {
     };
 
     document.createElement9512 = document.createElement;
-    document.createElement = function (a) {
-      const r = document.createElement9512(a);
+    document.createElement = function (a, b) {
+      const r =
+        arguments.length > 1
+          ? document.createElement9512(a, b)
+          : document.createElement9512(a);
       try {
         const cnt = insp(r);
         if (cnt.createComponent_ && !cnt.createComponent9512_) {

@@ -11,5 +11,4 @@ export const providers = {
   [ProviderNames.MusixMatch]: new MusixMatch(),
   [ProviderNames.LRCHub]: new LRCHub(),
   [ProviderNames.SimpMusic]: new SimpMusic(),
-  // [ProviderNames.Megalobiz]: new Megalobiz(), // Disabled because it is too unstable and slow
 } as const;

@@ -53,24 +53,53 @@ interface SearchCache {
   data: SearchCacheData;
 }
 
+const MAX_SEARCH_CACHE_SIZE = 50;
+const LOADING_RETRY_MS = 150;
+const MAX_LOADING_RETRIES = 40;
+
+const cloneSearchData = (data: SearchCacheData): SearchCacheData => {
+  const cloned = {} as SearchCacheData;
+  for (const name of providerNames) {
+    const entry = data[name];
+    cloned[name] = {
+      state: entry.state,
+      data: entry.data ? { ...entry.data } : null,
+      error: entry.error,
+    };
+  }
+  return cloned;
+};
+
+const setSearchCache = (videoId: string, cache: SearchCache) => {
+  if (searchCache.has(videoId)) {
+    searchCache.delete(videoId);
+  }
+  searchCache.set(videoId, cache);
+  while (searchCache.size > MAX_SEARCH_CACHE_SIZE) {
+    const oldestKey = searchCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    searchCache.delete(oldestKey);
+  }
+};
+
 // Note: localStorage could be used for caching in future iterations.
 const searchCache = new Map<string, SearchCache>();
-export const fetchLyrics = (info: SongInfo) => {
+export const fetchLyrics = (info: SongInfo, attempt = 0) => {
   if (searchCache.has(info.videoId)) {
     const cache = searchCache.get(info.videoId)!;
 
     if (cache.state === 'loading') {
-      setTimeout(() => {
-        fetchLyrics(info);
-      });
+      if (attempt < MAX_LOADING_RETRIES) {
+        setTimeout(() => {
+          fetchLyrics(info, attempt + 1);
+        }, LOADING_RETRY_MS);
+      }
       return;
     }
 
+    setSearchCache(info.videoId, cache);
     if (getSongInfo().videoId === info.videoId) {
-      setLyricsStore('lyrics', () => {
-        // weird bug with solid-js
-        return structuredClone(cache.data);
-      });
+      setLyricsStore('lyrics', () => cloneSearchData(cache.data));
     }
 
     return;
@@ -81,12 +110,9 @@ export const fetchLyrics = (info: SongInfo) => {
     data: initialData(),
   };
 
-  searchCache.set(info.videoId, cache);
+  setSearchCache(info.videoId, cache);
   if (getSongInfo().videoId === info.videoId) {
-    setLyricsStore('lyrics', () => {
-      // weird bug with solid-js
-      return structuredClone(cache.data);
-    });
+    setLyricsStore('lyrics', () => cloneSearchData(cache.data));
   }
 
   const tasks: Promise<void>[] = [];
@@ -140,7 +166,7 @@ export const fetchLyrics = (info: SongInfo) => {
 
   void Promise.allSettled(tasks).then(() => {
     cache.state = 'done';
-    searchCache.set(info.videoId, cache);
+    setSearchCache(info.videoId, cache);
   });
 };
 
@@ -180,7 +206,7 @@ export const retrySearch = (provider: ProviderName, info: SongInfo) => {
           [provider]: {
             state: 'error',
             data: null,
-            error: error instanceof Error ? error.message : String(error),
+            error: error instanceof Error ? error : new Error(String(error)),
           },
         };
       });

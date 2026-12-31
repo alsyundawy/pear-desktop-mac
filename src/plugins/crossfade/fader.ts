@@ -72,6 +72,7 @@ export class VolumeFader {
   private fadeDuration: number = 1000;
   private active: boolean = false;
   private fade: VolumeFade | undefined;
+  private rafId: number | null = null;
 
   /**
    * VolumeFader Constructor
@@ -214,6 +215,10 @@ export class VolumeFader {
   stop() {
     // Set fader to be inactive
     this.active = false;
+    if (this.rafId !== null) {
+      window.cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
 
     // Return instance for chaining
     return this;
@@ -309,16 +314,20 @@ export class VolumeFader {
           (this.fade.time.end - this.fade.time.start);
 
         // Compute current level on internal scale
-        const level =
-          progress * (this.fade.volume.end - this.fade.volume.start) +
-          this.fade.volume.start;
+        const delta =
+          progress * (this.fade.volume.end - this.fade.volume.start);
+        const level = delta + this.fade.volume.start;
 
         // Map fade level to volume level and apply it to media element
         this.media.volume = this.scale.internalToVolume(level);
 
         // Schedule next update
-        window.requestAnimationFrame(this.updateVolume.bind(this));
+        if (this.rafId !== null) {
+          window.cancelAnimationFrame(this.rafId);
+        }
+        this.rafId = window.requestAnimationFrame(this.updateVolume.bind(this));
       } else {
+        this.rafId = null;
         // Log end of fade
         this.logger?.('Fade to ' + String(this.fade.volume.end) + ' complete.');
 
@@ -378,7 +387,8 @@ export class VolumeFader {
     input = Math.log10(input);
 
     // Scale minus something × 10 dB to 0…1 (clipping at 0)
-    return Math.max(1 + input / dynamicRange, 0);
+    const scaled = input / dynamicRange;
+    return Math.max(1 + scaled, 0);
   }
 }
 

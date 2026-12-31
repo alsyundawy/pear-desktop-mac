@@ -10,8 +10,6 @@ const ALLOWED_LYRICS_HOSTS = new Set([
   'www.musixmatch.com',
   'music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com',
   'ytmbrowseproxy.zvz.be',
-  'genius.com',
-  'www.megalobiz.com',
 ]);
 
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;

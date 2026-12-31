@@ -10,7 +10,6 @@ export enum ProviderNames {
   MusixMatch = 'MusixMatch',
   LRCHub = 'LRCHub',
   SimpMusic = 'SimpMusic',
-  // Megalobiz = 'Megalobiz',
 }
 
 export const ProviderNameSchema = z.enum(ProviderNames);

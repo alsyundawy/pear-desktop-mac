@@ -28,6 +28,7 @@ export default createPlugin<
   {
     config?: CrossfadePluginConfig;
     ipc?: RendererContext<CrossfadePluginConfig>['ipc'];
+    cleanup?: (() => void) | null;
   },
   CrossfadePluginConfig
 >({
@@ -173,11 +174,13 @@ export default createPlugin<
 
     ipc.handle('audio-url', async (videoID: string) => {
       const info = await yt.getBasicInfo(videoID);
-      return info.streaming_data?.formats[0].decipher(yt.session.player);
+      const format = info.streaming_data?.formats?.[0];
+      return format ? format.decipher(yt.session.player) : undefined;
     });
   },
 
   renderer: {
+    cleanup: null as (() => void) | null,
     async start({ ipc, getConfig }) {
       this.config = await getConfig();
       this.ipc = ipc;
@@ -185,10 +188,18 @@ export default createPlugin<
     onConfigChange(newConfig) {
       this.config = newConfig;
     },
+    stop() {
+      this.cleanup?.();
+      this.cleanup = null;
+    },
     onPlayerApiReady() {
-      let transitionAudio: Howl; // Howler audio used to fade out the current music
+      this.cleanup?.();
+      let transitionAudio: Howl | undefined; // Howler audio used to fade out the current music
       let firstVideo = true;
-      let waitForTransition: Promise<unknown>;
+      let waitForTransition: Promise<unknown> | undefined;
+      let activeVideoCleanup: (() => void) | undefined;
+      let activeOutFader: VolumeFader | undefined;
+      let activeInFader: VolumeFader | undefined;
 
       const getStreamURL = async (videoID: string): Promise<string> =>
         this.ipc?.invoke('audio-url', videoID) as Promise<string>;
@@ -199,8 +210,10 @@ export default createPlugin<
       const isReadyToCrossfade = () =>
         transitionAudio && transitionAudio.state() === 'loaded';
 
+      let navigateListener: ((event: Event) => void) | undefined;
       const watchVideoIDChanges = (cb: (id: string) => void) => {
-        window.navigation.addEventListener('navigate', (event) => {
+        navigateListener = (rawEvent: Event) => {
+          const event = rawEvent as NavigateEvent;
           const currentVideoID = getVideoIDFromURL(
             (event.currentTarget as Navigation).currentEntry?.url ?? '',
           );
@@ -220,10 +233,15 @@ export default createPlugin<
               firstVideo = false;
             }
           }
-        });
+        };
+        window.navigation.addEventListener('navigate', navigateListener);
       };
 
       const createAudioForCrossfade = (url: string) => {
+        activeVideoCleanup?.();
+        activeVideoCleanup = undefined;
+        activeInFader?.stop();
+        activeInFader = undefined;
         if (transitionAudio) {
           transitionAudio.unload();
         }
@@ -237,33 +255,34 @@ export default createPlugin<
       };
 
       const syncVideoWithTransitionAudio = () => {
-        const video = document.querySelector('video')!;
+        const video = document.querySelector('video');
+        if (!video || !transitionAudio) return;
 
+        const audio = transitionAudio;
         const videoFader = new VolumeFader(video, {
           fadeScaling: this.config?.fadeScaling,
           fadeDuration: this.config?.fadeInDuration,
         });
+        activeInFader = videoFader;
 
-        transitionAudio.play();
-        transitionAudio.seek(video.currentTime);
+        audio.play();
+        audio.seek(video.currentTime);
 
-        video.addEventListener('seeking', () => {
-          transitionAudio.seek(video.currentTime);
-        });
-
-        video.addEventListener('pause', () => {
-          transitionAudio.pause();
-        });
-
-        video.addEventListener('play', () => {
-          transitionAudio.play();
-          transitionAudio.seek(video.currentTime);
+        const onSeeking = () => {
+          audio.seek(video.currentTime);
+        };
+        const onPause = () => {
+          audio.pause();
+        };
+        const onPlay = () => {
+          audio.play();
+          audio.seek(video.currentTime);
 
           // Fade in
           const videoVolume = video.volume;
           video.volume = 0;
           videoFader.fadeTo(videoVolume);
-        });
+        };
 
         // Exit just before the end for the transition
         const transitionBeforeEnd = () => {
@@ -279,11 +298,20 @@ export default createPlugin<
           }
         };
 
+        video.addEventListener('seeking', onSeeking);
+        video.addEventListener('pause', onPause);
+        video.addEventListener('play', onPlay);
         video.addEventListener('timeupdate', transitionBeforeEnd);
+        activeVideoCleanup = () => {
+          video.removeEventListener('seeking', onSeeking);
+          video.removeEventListener('pause', onPause);
+          video.removeEventListener('play', onPlay);
+          video.removeEventListener('timeupdate', transitionBeforeEnd);
+        };
       };
 
       const crossfade = (cb: () => void) => {
-        if (!isReadyToCrossfade()) {
+        if (!isReadyToCrossfade() || !transitionAudio) {
           cb();
           return;
         }
@@ -293,13 +321,19 @@ export default createPlugin<
           resolveTransition = resolve;
         });
 
-        const video = document.querySelector('video')!;
+        const video = document.querySelector('video');
+        if (!video) {
+          cb();
+          return;
+        }
 
+        activeOutFader?.stop();
         const fader = new VolumeFader(transitionAudio._sounds[0]._node, {
           initialVolume: video.volume,
           fadeScaling: this.config?.fadeScaling,
           fadeDuration: this.config?.fadeOutDuration,
         });
+        activeOutFader = fader;
 
         // Fade out the music
         video.volume = 0;
@@ -307,6 +341,21 @@ export default createPlugin<
           resolveTransition();
           cb();
         });
+      };
+
+      this.cleanup = () => {
+        if (navigateListener) {
+          window.navigation.removeEventListener('navigate', navigateListener);
+          navigateListener = undefined;
+        }
+        activeVideoCleanup?.();
+        activeVideoCleanup = undefined;
+        activeInFader?.stop();
+        activeInFader = undefined;
+        activeOutFader?.stop();
+        activeOutFader = undefined;
+        transitionAudio?.unload();
+        transitionAudio = undefined;
       };
 
       watchVideoIDChanges(async (videoID) => {

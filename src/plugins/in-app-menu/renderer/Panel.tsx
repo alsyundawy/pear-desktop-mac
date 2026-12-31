@@ -1,4 +1,11 @@
-import { createSignal, type JSX, Show, splitProps, mergeProps } from 'solid-js';
+import {
+  createSignal,
+  type JSX,
+  Show,
+  splitProps,
+  mergeProps,
+  untrack,
+} from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { css } from 'solid-styled-components';
 import { Transition } from 'solid-transition-group';
@@ -88,20 +95,23 @@ export type PanelProps = JSX.HTMLAttributes<HTMLUListElement> & {
   offset?: OffsetOptions;
 };
 export const Panel = (props: PanelProps) => {
+  const mergedProps = mergeProps({ placement: 'bottom' }, props);
   const [elements, local, leftProps] = splitProps(
-    mergeProps({ placement: 'bottom' }, props),
+    mergedProps,
     ['anchor', 'children'],
     ['open', 'placement', 'offset'],
   );
 
   const [panel, setPanel] = createSignal<HTMLElement | null>(null);
 
+  const initialPlacement = untrack(() => local.placement as Placement);
+  const initialOffset = untrack(() => local.offset);
   const position = useFloating(() => elements.anchor, panel, {
     whileElementsMounted: autoUpdate,
-    placement: local.placement as Placement,
+    placement: initialPlacement,
     strategy: 'fixed',
     middleware: [
-      offset(local.offset),
+      offset(initialOffset),
       size({
         padding: 8,
         apply({ elements, availableWidth, availableHeight }) {

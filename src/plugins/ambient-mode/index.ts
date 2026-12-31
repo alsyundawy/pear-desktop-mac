@@ -37,6 +37,7 @@ export default createPlugin({
     unregister: null as (() => void) | null,
     update: null as (() => void) | null,
     interval: null as NodeJS.Timeout | null,
+    observer: null as MutationObserver | null,
     lastMediaType: null as 'video' | 'image' | null,
     lastVideoSource: null as string | null,
     lastImageSource: null as string | null,
@@ -101,20 +102,20 @@ export default createPlugin({
         const blurCanvas = document.createElement('canvas');
         blurCanvas.classList.add('html5-blur-canvas');
 
-        const context = blurCanvas.getContext('2d', {
-          willReadFrequently: true,
-        });
+        const context = blurCanvas.getContext('2d');
+        const prevCanvas = document.createElement('canvas');
+        const prevContext = prevCanvas.getContext('2d');
 
         /* effect */
         let lastEffectWorkId: number | null = null;
-        let lastImageData: ImageData | null = null;
+        let hasPrevFrame = false;
 
         const onSync = () => {
           if (typeof lastEffectWorkId === 'number')
             cancelAnimationFrame(lastEffectWorkId);
 
           lastEffectWorkId = requestAnimationFrame(() => {
-            if (!context) return;
+            if (!context || !prevContext) return;
 
             const width = this.qualityRatio;
             let height = Math.max(
@@ -124,17 +125,27 @@ export default createPlugin({
             if (!Number.isFinite(height)) height = width;
             if (!height) return;
 
+            if (prevCanvas.width !== width || prevCanvas.height !== height) {
+              prevCanvas.width = width;
+              prevCanvas.height = height;
+              hasPrevFrame = false;
+            }
+
             context.globalAlpha = 1;
-            if (lastImageData) {
+            if (hasPrevFrame) {
               const frameOffset =
                 (1 / this.buffer) * (1000 / this.interpolationTime);
-              context.globalAlpha = 1 - frameOffset * 2; // because of alpha value must be < 1
-              context.putImageData(lastImageData, 0, 0);
-              context.globalAlpha = frameOffset;
+              const blendAlpha = frameOffset * 2;
+              context.globalAlpha = Math.max(0, 1 - blendAlpha);
+              context.drawImage(prevCanvas, 0, 0, width, height);
+              context.globalAlpha = Math.min(1, frameOffset);
             }
             context.drawImage(video, 0, 0, width, height);
 
-            lastImageData = context.getImageData(0, 0, width, height); // current image data
+            prevContext.globalAlpha = 1;
+            prevContext.clearRect(0, 0, width, height);
+            prevContext.drawImage(blurCanvas, 0, 0, width, height);
+            hasPrevFrame = true;
 
             lastEffectWorkId = null;
           });
@@ -190,11 +201,19 @@ export default createPlugin({
         /* cleanup */
         return () => {
           if (canvasInterval) clearInterval(canvasInterval);
+          if (typeof lastEffectWorkId === 'number') {
+            cancelAnimationFrame(lastEffectWorkId);
+            lastEffectWorkId = null;
+          }
 
           songVideo.removeEventListener('pause', onPause);
           songVideo.removeEventListener('play', onPlay);
 
           if (blurCanvas.isConnected) blurCanvas.remove();
+          prevCanvas.width = 0;
+          prevCanvas.height = 0;
+          blurCanvas.width = 0;
+          blurCanvas.height = 0;
         };
       };
 
@@ -239,6 +258,7 @@ export default createPlugin({
       };
 
       /* needed for switching between different views (e.g. miniplayer) */
+      this.observer?.disconnect();
       const observer = new MutationObserver((mutationsList) => {
         for (const mutation of mutationsList) {
           if (mutation.type === 'attributes') {
@@ -247,11 +267,13 @@ export default createPlugin({
           }
         }
       });
+      this.observer = observer;
 
       if (playerPage) {
         observer.observe(playerPage, { attributes: true });
 
         /* fallback ticker for when the observer isn't triggered */
+        if (this.interval) clearInterval(this.interval);
         this.interval = setInterval(injectBlurElement, 1000);
       }
     },
@@ -269,7 +291,13 @@ export default createPlugin({
     stop() {
       this.update = null;
       this.unregister?.();
-      if (this.interval) clearInterval(this.interval);
+      this.unregister = null;
+      this.observer?.disconnect();
+      this.observer = null;
+      if (this.interval) {
+        clearInterval(this.interval);
+        this.interval = null;
+      }
     },
   },
 });

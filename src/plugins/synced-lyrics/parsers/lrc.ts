@@ -39,10 +39,11 @@ const toTimeInMs = (
   minutes: string,
   seconds: string,
   fraction?: string,
-): number =>
-  parseInt(minutes) * 60_000 +
-  parseInt(seconds) * 1000 +
-  fractionToMs(fraction);
+): number => {
+  const minutesMs = parseInt(minutes) * 60_000;
+  const secondsMs = parseInt(seconds) * 1000;
+  return minutesMs + secondsMs + fractionToMs(fraction);
+};
 
 /** `mm:ss:xx`, the timestamp shown when the time codes setting is on. */
 const toDisplayTime = (timeInMs: number): string => {

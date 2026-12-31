@@ -23,28 +23,38 @@ const WIDTH = 720;
 const HEIGHT = 250;
 const PAD_X = 42;
 const PAD_Y = 22;
+const DOUBLE_PAD_X = PAD_X * 2;
+const DOUBLE_PAD_Y = PAD_Y * 2;
+const PLOT_WIDTH = WIDTH - DOUBLE_PAD_X;
+const PLOT_HEIGHT = HEIGHT - DOUBLE_PAD_Y;
 
-const frequencyToX = (frequency: number) =>
-  PAD_X +
-  (Math.log10(clamp(frequency, MIN_FREQUENCY, MAX_FREQUENCY) / MIN_FREQUENCY) /
-    Math.log10(MAX_FREQUENCY / MIN_FREQUENCY)) *
-    (WIDTH - PAD_X * 2);
+const frequencyToX = (frequency: number) => {
+  const clamped = clamp(frequency, MIN_FREQUENCY, MAX_FREQUENCY);
+  const ratio =
+    Math.log10(clamped / MIN_FREQUENCY) /
+    Math.log10(MAX_FREQUENCY / MIN_FREQUENCY);
+  const xOffset = ratio * PLOT_WIDTH;
+  return PAD_X + xOffset;
+};
 
-const xToFrequency = (x: number) =>
-  MIN_FREQUENCY *
-  (MAX_FREQUENCY / MIN_FREQUENCY) **
-    ((clamp(x, PAD_X, WIDTH - PAD_X) - PAD_X) / (WIDTH - PAD_X * 2));
+const xToFrequency = (x: number) => {
+  const ratio = (clamp(x, PAD_X, WIDTH - PAD_X) - PAD_X) / PLOT_WIDTH;
+  const scale = (MAX_FREQUENCY / MIN_FREQUENCY) ** ratio;
+  return MIN_FREQUENCY * scale;
+};
 
-const gainToY = (gain: number) =>
-  PAD_Y +
-  ((MAX_GAIN_DB - clamp(gain, MIN_GAIN_DB, MAX_GAIN_DB)) /
-    (MAX_GAIN_DB - MIN_GAIN_DB)) *
-    (HEIGHT - PAD_Y * 2);
+const gainToY = (gain: number) => {
+  const clamped = clamp(gain, MIN_GAIN_DB, MAX_GAIN_DB);
+  const ratio = (MAX_GAIN_DB - clamped) / (MAX_GAIN_DB - MIN_GAIN_DB);
+  const yOffset = ratio * PLOT_HEIGHT;
+  return PAD_Y + yOffset;
+};
 
-const yToGain = (y: number) =>
-  MAX_GAIN_DB -
-  ((clamp(y, PAD_Y, HEIGHT - PAD_Y) - PAD_Y) / (HEIGHT - PAD_Y * 2)) *
-    (MAX_GAIN_DB - MIN_GAIN_DB);
+const yToGain = (y: number) => {
+  const ratio = (clamp(y, PAD_Y, HEIGHT - PAD_Y) - PAD_Y) / PLOT_HEIGHT;
+  const offset = ratio * (MAX_GAIN_DB - MIN_GAIN_DB);
+  return MAX_GAIN_DB - offset;
+};
 
 const FREQUENCY_TICKS = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
 const GAIN_TICKS = [-30, -20, -10, 0, 10, 20, 30];
@@ -129,8 +139,8 @@ export const EqualizerCurve = (props: { ctx: CustomFieldContext }) => {
       const x = ((pointerEvent.clientX - rect.left) / rect.width) * WIDTH;
       const y = ((pointerEvent.clientY - rect.top) / rect.height) * HEIGHT;
       if (pointerEvent.shiftKey) {
-        const q =
-          start.band.Q * 2 ** ((pointerEvent.clientY - start.clientY) / 60);
+        const factor = 2 ** ((pointerEvent.clientY - start.clientY) / 60);
+        const q = start.band.Q * factor;
         updateBand(index, { Q: clamp(q, MIN_Q, MAX_Q) });
       } else {
         updateBand(index, {
@@ -215,8 +225,8 @@ export const EqualizerCurve = (props: { ctx: CustomFieldContext }) => {
         >
           <rect
             class="sui-eq__plot"
-            height={HEIGHT - PAD_Y * 2}
-            width={WIDTH - PAD_X * 2}
+            height={PLOT_HEIGHT}
+            width={PLOT_WIDTH}
             x={PAD_X}
             y={PAD_Y}
           />

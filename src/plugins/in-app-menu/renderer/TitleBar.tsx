@@ -303,7 +303,7 @@ export const TitleBar = (props: TitleBarProps) => {
       setIgnoreTransition(false);
     });
     props.ipc.on('toggle-in-app-menu', () => {
-      setCollapsed(!collapsed());
+      setCollapsed((prev) => !prev);
     });
 
     props.ipc.on('window-maximize', refetchMaximize);
@@ -390,9 +390,11 @@ export const TitleBar = (props: TitleBarProps) => {
           const index = Number(element.getAttribute('data-index') ?? 0);
           const length = Number(element.getAttribute('data-length') ?? 1);
 
+          const exitDelay = length * 0.025;
+          const indexOffset = index * 0.025;
           (element as HTMLElement).style.setProperty(
             'transition-delay',
-            `${length * 0.025 - index * 0.025}s`,
+            `${exitDelay - indexOffset}s`,
           );
         }}
       >

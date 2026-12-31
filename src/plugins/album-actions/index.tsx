@@ -154,11 +154,13 @@ export default createPlugin<
           ).length,
         };
         for (const [name, size] of Object.entries(counts)) {
+          const ratioPercent = (size / listsLength) * 100;
+          const remainingPercent = 100 - ratioPercent;
           switch (name) {
             case 'dislike':
               if (size > 0) {
                 setShowDislike(true);
-                setDislikeMaskSize(`100% ${100 - (size / listsLength) * 100}%`);
+                setDislikeMaskSize(`100% ${remainingPercent}%`);
               } else {
                 setShowDislike(false);
               }
@@ -166,9 +168,7 @@ export default createPlugin<
             case 'undislike':
               if (size > 0) {
                 setShowUnDislike(true);
-                setUnDislikeMaskSize(
-                  `100% ${100 - (size / listsLength) * 100}%`,
-                );
+                setUnDislikeMaskSize(`100% ${remainingPercent}%`);
               } else {
                 setShowUnDislike(false);
               }
@@ -176,7 +176,7 @@ export default createPlugin<
             case 'like':
               if (size > 0) {
                 setShowLike(true);
-                setLikeMaskSize(`100% ${100 - (size / listsLength) * 100}%`);
+                setLikeMaskSize(`100% ${remainingPercent}%`);
               } else {
                 setShowLike(false);
               }
@@ -184,7 +184,7 @@ export default createPlugin<
             case 'unlike':
               if (size > 0) {
                 setShowUnLike(true);
-                setUnLikeMaskSize(`100% ${100 - (size / listsLength) * 100}%`);
+                setUnLikeMaskSize(`100% ${remainingPercent}%`);
               } else {
                 setShowUnLike(false);
               }
