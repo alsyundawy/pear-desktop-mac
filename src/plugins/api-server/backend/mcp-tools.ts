@@ -591,71 +591,549 @@ export type SongController = {
   goBack: (seconds: number) => void;
   goForward: (seconds: number) => void;
   setVolume: (volume: number) => void;
-  switchRepeat: () => void;
+  switchRepeat: (n?: number) => void;
   shuffle: () => void;
+  muteUnmute?: () => void;
+  addSongToQueue?: (videoId: string, queueInsertPosition: string) => void;
+  moveSongInQueue?: (fromIndex: number, toIndex: number) => void;
+  removeSongFromQueue?: (index: number) => void;
+  setQueueIndex?: (index: number) => void;
+  clearQueue?: () => void;
 };
 
-/** Creates live operations wired to player controls and state. */
+export type DefaultOperationsDeps = {
+  playVideo?: (videoId: string) => void;
+  downloadVideo?: (videoId: string) => Promise<Outcome<unknown>>;
+  search?: (
+    query: string,
+    params?: string,
+    continuation?: string,
+  ) => Promise<unknown>;
+  browse?: (
+    browseId?: string,
+    continuation?: string,
+    raw?: boolean,
+  ) => Promise<unknown>;
+  fetchLyrics?: (song: SongInfo) => Promise<Outcome<unknown>>;
+  isPluginEnabled?: (pluginId: string) => boolean | Promise<boolean>;
+  getPlaybackSpeed?: () => number;
+  setPlaybackSpeed?: (speed: number) => void;
+  getShuffleState?: () => boolean;
+  getLikeState?: () => string;
+  setLikeState?: (state: 'LIKE' | 'DISLIKE' | 'INDIFFERENT') => void;
+  getQueue?: () => Promise<
+    | {
+        items?: Array<Record<string, unknown>>;
+        autoPlaying?: boolean;
+        continuation?: string;
+      }
+    | undefined
+  >;
+  patchConfig?: (patch: Record<string, unknown>) => void;
+  getAppMeta?: () => Promise<Record<string, unknown>>;
+  getFeatureFlags?: () => Promise<Record<string, unknown>>;
+  setFeatureFlags?: (patch: Record<string, unknown>) => Promise<void>;
+  deleteFeatureFlags?: (flags: string[]) => Promise<void>;
+};
+
+const YOUTUBE_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const SENSITIVE_KEY_RE =
+  /^(?:secret|token|apikey|api_key|password|accessToken|sessionKey)$/i;
+const REPEAT_ORDER = ['NONE', 'ALL', 'ONE'] as const;
+
+const stripSensitive = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(stripSensitive);
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (DANGEROUS_KEYS.has(k)) continue;
+      if (SENSITIVE_KEY_RE.test(k) && typeof v === 'string' && v.length > 0) {
+        out[k] = '[REDACTED]';
+      } else {
+        out[k] = stripSensitive(v);
+      }
+    }
+    return out;
+  }
+  return value;
+};
+
+const sanitizeConfigPatch = (
+  value: Record<string, unknown>,
+  path: string[] = [],
+): Record<string, unknown> => {
+  const out: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (DANGEROUS_KEYS.has(key)) continue;
+    const fullPath = [...path, key].join('.');
+    if (
+      fullPath === 'plugins.api-server.secret' ||
+      fullPath === 'plugins.api-server.authorizedClients' ||
+      fullPath === 'plugins.api-server.authStrategy'
+    ) {
+      continue;
+    }
+    if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+      out[key] = sanitizeConfigPatch(entry as Record<string, unknown>, [
+        ...path,
+        key,
+      ]);
+    } else {
+      out[key] = entry;
+    }
+  }
+  return out;
+};
+
+const summarizeQueueItem = (item: Record<string, unknown>) => {
+  const wrapper = item.playlistPanelVideoWrapperRenderer as
+    | {
+        primaryRenderer?: {
+          playlistPanelVideoRenderer?: Record<string, unknown>;
+        };
+      }
+    | undefined;
+  const renderer = (item.playlistPanelVideoRenderer ??
+    wrapper?.primaryRenderer?.playlistPanelVideoRenderer) as
+    | Record<string, unknown>
+    | undefined;
+  if (!renderer) return null;
+
+  const titleRuns = (
+    renderer.title as { runs?: { text?: string }[] } | undefined
+  )?.runs;
+  const bylineRuns = (
+    renderer.shortBylineText as { runs?: { text?: string }[] } | undefined
+  )?.runs;
+  const lengthText = (
+    renderer.lengthText as { runs?: { text?: string }[] } | undefined
+  )?.runs;
+
+  return {
+    videoId: renderer.videoId,
+    title: titleRuns?.map((r) => r.text ?? '').join(''),
+    artist: bylineRuns?.[0]?.text,
+    duration: lengthText?.[0]?.text,
+    selected: Boolean(renderer.selected),
+  };
+};
+
+/** Creates live operations wired to player controls, IPC, and config state. */
 export const createDefaultOperations = (
   controller: SongController,
   getConfig: () => unknown,
   getSongInfo: () => SongInfo | undefined,
   getCurrentRepeatMode: () => RepeatMode | undefined,
   getVolumeState: () => VolumeState | undefined,
-): Operations => ({
-  video: () => Promise.resolve({ ok: true, value: getSongInfo() }),
-  nextVideo: () => controller.next(),
-  previousVideo: () => controller.previous(),
-  playVideo: () => controller.play(),
-  downloadVideo: () => Promise.resolve({ ok: true, value: undefined }),
-  search: () => Promise.resolve({ ok: true, value: [] }),
-  browse: () => Promise.resolve({ ok: true, value: {} }),
-  lyrics: () => Promise.resolve({ ok: true, value: null }),
-  lyricsTranslations: () => Promise.resolve({ ok: true, value: [] }),
-  translateLyrics: () => Promise.resolve({ ok: true, value: undefined }),
-  playing: () => !(getSongInfo()?.isPaused ?? true),
-  play: () => controller.play(),
-  pause: () => controller.pause(),
-  togglePlay: () => controller.playPause(),
-  playbackSpeed: () => 1,
-  setPlaybackSpeed: () => {},
-  playbackPosition: (percentage) =>
-    Promise.resolve({
-      ok: true,
-      value: {
-        position: getSongInfo()?.elapsedSeconds ?? 0,
-        percentage: percentage ? 0 : undefined,
-      },
-    }),
-  seekTo: (seconds) => controller.seekTo(seconds),
-  seekBy: (seconds) => controller.goForward(seconds),
-  shuffleState: () => false,
-  shuffle: () => controller.shuffle(),
-  setShuffle: () => controller.shuffle(),
-  repeatMode: () => String(getCurrentRepeatMode() ?? 'NONE'),
-  setRepeat: () => controller.switchRepeat(),
-  switchRepeat: () => controller.switchRepeat(),
-  volume: () => getVolumeState()?.state ?? 50,
-  setVolume: (v) => controller.setVolume(v),
-  muteState: () => getVolumeState()?.isMuted ?? false,
-  setMute: () => {},
-  toggleMute: () => {},
-  likeState: () => 'INDIFFERENT',
-  setLikeState: () => {},
-  like: () => controller.like(),
-  dislike: () => controller.dislike(),
-  unlike: () => {},
-  queue: () => Promise.resolve({ ok: true, value: { items: [] } }),
-  addToQueue: () => {},
-  moveInQueue: () => {},
-  removeFromQueue: () => {},
-  setQueueIndex: () => {},
-  autoplay: () => Promise.resolve({ ok: true, value: [] }),
-  clearQueue: () => {},
-  getConfig: () => getConfig(),
-  patchConfig: () => {},
-  appMeta: () => Promise.resolve({ name: 'pear-desktop' }),
-  featureFlags: () => Promise.resolve({}),
-  patchFeatureFlags: () => Promise.resolve(),
-  deleteFeatureFlags: () => Promise.resolve(),
-});
+  deps: DefaultOperationsDeps = {},
+): Operations => {
+  let localPlaybackSpeed = 1;
+  let localLikeState = 'INDIFFERENT';
+  const localFeatureFlags = new Map<string, unknown>();
+  const lyricsTranslationCache = new Map<
+    string,
+    Array<{ language: string; translatedAt: string; lyrics: unknown }>
+  >();
+
+  const checkPluginEnabled = async (pluginId: string): Promise<boolean> => {
+    if (deps.isPluginEnabled) {
+      return Boolean(await deps.isPluginEnabled(pluginId));
+    }
+    const cfg = getConfig() as
+      | { plugins?: Record<string, { enabled?: boolean }> }
+      | undefined;
+    return Boolean(cfg?.plugins?.[pluginId]?.enabled);
+  };
+
+  return {
+    video: () => {
+      const info = getSongInfo();
+      if (!info) {
+        return Promise.resolve({
+          ok: false,
+          status: 404,
+          error: 'No track is playing.',
+        });
+      }
+      const copy = { ...info };
+      delete copy.image;
+      return Promise.resolve({ ok: true, value: copy });
+    },
+    nextVideo: () => controller.next(),
+    previousVideo: () => controller.previous(),
+    playVideo: (videoId) => {
+      if (!YOUTUBE_VIDEO_ID_RE.test(videoId)) {
+        throw new Error('Invalid YouTube video ID.');
+      }
+      if (deps.playVideo) {
+        deps.playVideo(videoId);
+      } else {
+        controller.addSongToQueue?.(videoId, 'INSERT_AFTER_CURRENT_VIDEO');
+        controller.next();
+      }
+    },
+    downloadVideo: async (videoId) => {
+      if (!(await checkPluginEnabled('downloader'))) {
+        return {
+          ok: false,
+          status: 404,
+          error: 'The downloader plugin is disabled.',
+        };
+      }
+      const targetId = videoId ?? getSongInfo()?.videoId;
+      if (!targetId || !YOUTUBE_VIDEO_ID_RE.test(targetId)) {
+        return {
+          ok: false,
+          status: 400,
+          error: 'No valid YouTube video ID provided or currently playing.',
+        };
+      }
+      if (!deps.downloadVideo) {
+        return {
+          ok: false,
+          status: 501,
+          error: 'Downloader backend bridge is unavailable.',
+        };
+      }
+      return deps.downloadVideo(targetId);
+    },
+    search: async (args) => {
+      if (!deps.search) {
+        return {
+          ok: false,
+          status: 501,
+          error: 'Search backend bridge is unavailable.',
+        };
+      }
+      const parsed = SearchSchema.safeParse(args);
+      if (!parsed.success) {
+        return { ok: false, status: 400, error: parsed.error.message };
+      }
+      const result = await deps.search(
+        parsed.data.query,
+        parsed.data.params,
+        parsed.data.continuation,
+      );
+      if (result === undefined) {
+        return {
+          ok: false,
+          status: 504,
+          error: 'Search request timed out or player is not ready.',
+        };
+      }
+      return { ok: true, value: result };
+    },
+    browse: async (args) => {
+      if (!deps.browse) {
+        return {
+          ok: false,
+          status: 501,
+          error: 'Browse backend bridge is unavailable.',
+        };
+      }
+      const parsed = BrowseRequestSchema.safeParse(args);
+      if (!parsed.success) {
+        return { ok: false, status: 400, error: parsed.error.message };
+      }
+      const result = await deps.browse(
+        parsed.data.browseId,
+        parsed.data.continuation,
+        parsed.data.raw,
+      );
+      if (result === undefined) {
+        return {
+          ok: false,
+          status: 504,
+          error: 'Browse request timed out or player is not ready.',
+        };
+      }
+      return { ok: true, value: result };
+    },
+    lyrics: async (videoId) => {
+      if (!(await checkPluginEnabled('synced-lyrics'))) {
+        return {
+          ok: false,
+          status: 404,
+          error: 'The synced-lyrics plugin is disabled.',
+        };
+      }
+      const info = getSongInfo();
+      if (!info) {
+        return { ok: false, status: 404, error: 'No track is playing.' };
+      }
+      if (videoId && videoId !== info.videoId) {
+        return {
+          ok: false,
+          status: 400,
+          error:
+            'Lyrics lookup is currently supported for the active track only.',
+        };
+      }
+      if (!deps.fetchLyrics) {
+        return {
+          ok: false,
+          status: 501,
+          error: 'Lyrics fetch bridge is unavailable.',
+        };
+      }
+      return deps.fetchLyrics(info);
+    },
+    lyricsTranslations: async (videoId) => {
+      if (!(await checkPluginEnabled('synced-lyrics'))) {
+        return {
+          ok: false,
+          status: 404,
+          error: 'The synced-lyrics plugin is disabled.',
+        };
+      }
+      const targetId = videoId ?? getSongInfo()?.videoId;
+      if (!targetId) {
+        return { ok: false, status: 404, error: 'No track is playing.' };
+      }
+      return { ok: true, value: lyricsTranslationCache.get(targetId) ?? [] };
+    },
+    translateLyrics: async (args) => {
+      if (!(await checkPluginEnabled('synced-lyrics'))) {
+        return {
+          ok: false,
+          status: 404,
+          error: 'The synced-lyrics plugin is disabled.',
+        };
+      }
+      const parsed = LyricsTranslationRequestSchema.safeParse(args);
+      if (!parsed.success) {
+        return { ok: false, status: 400, error: parsed.error.message };
+      }
+      return {
+        ok: false,
+        status: 501,
+        error:
+          'Automated lyrics translation backend is not configured in this build.',
+      };
+    },
+    playing: () => !(getSongInfo()?.isPaused ?? true),
+    play: () => controller.play(),
+    pause: () => controller.pause(),
+    togglePlay: () => controller.playPause(),
+    playbackSpeed: () => deps.getPlaybackSpeed?.() ?? localPlaybackSpeed,
+    setPlaybackSpeed: (speed) => {
+      const clamped = Math.min(2, Math.max(0.25, speed));
+      localPlaybackSpeed = clamped;
+      deps.setPlaybackSpeed?.(clamped);
+    },
+    playbackPosition: (percentage) => {
+      const info = getSongInfo();
+      if (!info) {
+        return Promise.resolve({
+          ok: false,
+          status: 404,
+          error: 'No track is playing.',
+        });
+      }
+      const position = info.elapsedSeconds ?? 0;
+      const duration = info.songDuration ?? 0;
+      const fraction =
+        duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0;
+      return Promise.resolve({
+        ok: true,
+        value: {
+          position,
+          duration,
+          percentage: percentage ? fraction : undefined,
+        },
+      });
+    },
+    seekTo: (seconds) => controller.seekTo(Math.max(0, seconds)),
+    seekBy: (seconds) => {
+      if (seconds < 0) {
+        controller.goBack(Math.abs(seconds));
+      } else {
+        controller.goForward(seconds);
+      }
+    },
+    shuffleState: () => deps.getShuffleState?.() ?? false,
+    shuffle: () => controller.shuffle(),
+    setShuffle: (enabled) => {
+      const current = deps.getShuffleState?.();
+      if (current === undefined || current !== enabled) {
+        controller.shuffle();
+      }
+    },
+    repeatMode: () => String(getCurrentRepeatMode() ?? 'NONE'),
+    setRepeat: (mode) => {
+      const targetIndex = REPEAT_ORDER.indexOf(
+        mode as (typeof REPEAT_ORDER)[number],
+      );
+      if (targetIndex === -1) return;
+      const currentMode = getCurrentRepeatMode() ?? 'NONE';
+      const currentIndex = REPEAT_ORDER.indexOf(currentMode);
+      const steps =
+        (targetIndex - (currentIndex === -1 ? 0 : currentIndex) + 3) % 3;
+      if (steps > 0) {
+        controller.switchRepeat(steps);
+      }
+    },
+    switchRepeat: () => controller.switchRepeat(1),
+    volume: () => getVolumeState()?.state ?? 50,
+    setVolume: (v) => controller.setVolume(Math.min(100, Math.max(0, v))),
+    muteState: () => getVolumeState()?.isMuted ?? false,
+    setMute: (muted) => {
+      const current = getVolumeState()?.isMuted;
+      if (current === undefined || current !== muted) {
+        controller.muteUnmute?.();
+      }
+    },
+    toggleMute: () => {
+      controller.muteUnmute?.();
+    },
+    likeState: () => deps.getLikeState?.() ?? localLikeState,
+    setLikeState: (state) => {
+      if (state !== 'LIKE' && state !== 'DISLIKE' && state !== 'INDIFFERENT') {
+        return;
+      }
+      localLikeState = state;
+      if (deps.setLikeState) {
+        deps.setLikeState(state);
+      } else if (state === 'LIKE') {
+        controller.like();
+      } else if (state === 'DISLIKE') {
+        controller.dislike();
+      }
+    },
+    like: () => {
+      localLikeState = 'LIKE';
+      controller.like();
+    },
+    dislike: () => {
+      localLikeState = 'DISLIKE';
+      controller.dislike();
+    },
+    unlike: () => {
+      localLikeState = 'INDIFFERENT';
+      deps.setLikeState?.('INDIFFERENT');
+    },
+    queue: async (includeRaw) => {
+      if (!deps.getQueue) {
+        return {
+          ok: false,
+          status: 501,
+          error: 'Queue backend bridge is unavailable.',
+        };
+      }
+      const q = await deps.getQueue();
+      if (!q) {
+        return {
+          ok: false,
+          status: 504,
+          error: 'Queue request timed out or player is not ready.',
+        };
+      }
+      const items = Array.isArray(q.items) ? q.items : [];
+      return {
+        ok: true,
+        value: includeRaw
+          ? q
+          : {
+              items: items
+                .map((item) => summarizeQueueItem(item))
+                .filter(Boolean),
+              autoPlaying: Boolean(q.autoPlaying),
+              continuation: q.continuation,
+            },
+      };
+    },
+    addToQueue: (videoIds = [], _playlistIds = [], insertPosition) => {
+      const position = insertPosition ?? 'INSERT_AFTER_CURRENT_VIDEO';
+      for (const id of videoIds) {
+        if (YOUTUBE_VIDEO_ID_RE.test(id)) {
+          controller.addSongToQueue?.(id, position);
+        }
+      }
+    },
+    moveInQueue: (index, toIndex) => {
+      controller.moveSongInQueue?.(index, toIndex);
+    },
+    removeFromQueue: (index) => {
+      controller.removeSongFromQueue?.(index);
+    },
+    setQueueIndex: (index) => {
+      controller.setQueueIndex?.(index);
+    },
+    autoplay: async (includeRaw, continuation) => {
+      if (!deps.getQueue) {
+        return {
+          ok: false,
+          status: 501,
+          error: 'Queue backend bridge is unavailable.',
+        };
+      }
+      const q = await deps.getQueue();
+      if (!q) {
+        return {
+          ok: false,
+          status: 504,
+          error: 'Autoplay request timed out or player is not ready.',
+        };
+      }
+      const items = Array.isArray(q.items) ? q.items : [];
+      return {
+        ok: true,
+        value: {
+          autoPlaying: Boolean(q.autoPlaying),
+          continuation: continuation ?? q.continuation,
+          items: includeRaw
+            ? items
+            : items.map((item) => summarizeQueueItem(item)).filter(Boolean),
+        },
+      };
+    },
+    clearQueue: () => {
+      controller.clearQueue?.();
+    },
+    getConfig: () => stripSensitive(getConfig()),
+    patchConfig: (patch) => {
+      const sanitized = sanitizeConfigPatch(patch);
+      if (Object.keys(sanitized).length === 0) return;
+      deps.patchConfig?.(sanitized);
+    },
+    appMeta: async () => {
+      if (deps.getAppMeta) {
+        return deps.getAppMeta();
+      }
+      return {
+        name: 'pear-desktop',
+        platform: process.platform,
+        arch: process.arch,
+        node: process.versions.node,
+      };
+    },
+    featureFlags: async () => {
+      if (deps.getFeatureFlags) {
+        return deps.getFeatureFlags();
+      }
+      return Object.fromEntries(localFeatureFlags.entries());
+    },
+    patchFeatureFlags: async (patch) => {
+      const sanitized = sanitizeConfigPatch(patch);
+      if (deps.setFeatureFlags) {
+        await deps.setFeatureFlags(sanitized);
+        return;
+      }
+      for (const [k, v] of Object.entries(sanitized)) {
+        localFeatureFlags.set(k, v);
+      }
+    },
+    deleteFeatureFlags: async (flags) => {
+      if (deps.deleteFeatureFlags) {
+        await deps.deleteFeatureFlags(flags);
+        return;
+      }
+      for (const flag of flags) {
+        localFeatureFlags.delete(flag);
+      }
+    },
+  };
+};

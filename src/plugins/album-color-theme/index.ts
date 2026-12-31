@@ -27,15 +27,17 @@ type Renderer = {
   onConfigChange(newConfig: Config): void;
 };
 
+const defaultConfig: Config = {
+  enabled: false,
+  ratio: 0.5,
+  enableSeekbar: true,
+};
+
 export default createPlugin({
   name: () => t('plugins.album-color-theme.name'),
   description: () => t('plugins.album-color-theme.description'),
   restartNeeded: false,
-  config: {
-    enabled: false,
-    ratio: 0.5,
-    enableSeekbar: true,
-  } satisfies Config as Config,
+  config: defaultConfig,
   stylesheets: [style],
   menu: async ({ getConfig, setConfig }) => {
     const ratioList = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
@@ -70,52 +72,47 @@ export default createPlugin({
     ];
   },
   renderer: {
-    playerPage: null as HTMLElement | null,
-    navBarBackground: null as HTMLElement | null,
-    ytmusicPlayerBar: null as HTMLElement | null,
-    playerBarBackground: null as HTMLElement | null,
-    sidebarBig: null as HTMLElement | null,
-    sidebarSmall: null as HTMLElement | null,
-    ytmusicAppLayout: null as HTMLElement | null,
     color: null as ColorInstance | null,
     darkColor: null as ColorInstance | null,
+    videoChangeListener: null as
+      | ((event: CustomEvent<{ name: string }>) => void)
+      | null,
+    fastAverageColor: null as FastAverageColor | null,
+    updateSequence: 0,
 
-    start() {
-      this.playerPage = document.querySelector<HTMLElement>('#player-page');
-      this.navBarBackground = document.querySelector<HTMLElement>(
-        '#nav-bar-background',
-      );
-      this.ytmusicPlayerBar =
-        document.querySelector<HTMLElement>('ytmusic-player-bar');
-      this.playerBarBackground = document.querySelector<HTMLElement>(
-        '#player-bar-background',
-      );
-      this.sidebarBig = document.querySelector<HTMLElement>('#guide-wrapper');
-      this.sidebarSmall = document.querySelector<HTMLElement>(
-        '#mini-guide-background',
-      );
-      this.ytmusicAppLayout = document.querySelector<HTMLElement>('#layout');
-    },
+    start() {},
     async onPlayerApiReady(playerApi, { getConfig }) {
       const config = await getConfig();
       (this as Renderer).onConfigChange(config);
 
-      const fastAverageColor = new FastAverageColor();
+      this.fastAverageColor = new FastAverageColor();
 
-      document.addEventListener('videodatachange', async (event) => {
+      if (this.videoChangeListener) {
+        document.removeEventListener(
+          'videodatachange',
+          this.videoChangeListener as EventListener,
+        );
+      }
+
+      this.videoChangeListener = async (
+        event: CustomEvent<{ name: string }>,
+      ) => {
         if (event.detail.name !== 'dataloaded') return;
+        const seq = ++this.updateSequence;
 
         const playerResponse = playerApi.getPlayerResponse();
         const thumbnail =
           playerResponse?.videoDetails?.thumbnail?.thumbnails?.at(0);
         if (!thumbnail) return;
 
-        const albumColor = await fastAverageColor
-          .getColorAsync(thumbnail.url)
+        const albumColor = await this.fastAverageColor
+          ?.getColorAsync(thumbnail.url)
           .catch((err) => {
             console.error(err);
             return null;
           });
+
+        if (seq !== this.updateSequence) return;
 
         if (albumColor) {
           const target = Color(albumColor.hex);
@@ -151,7 +148,28 @@ export default createPlugin({
           }
         }
         (this as Renderer).updateColor(alpha ?? 1);
-      });
+      };
+
+      document.addEventListener(
+        'videodatachange',
+        this.videoChangeListener as EventListener,
+      );
+    },
+    stop() {
+      this.updateSequence++;
+      if (this.videoChangeListener) {
+        document.removeEventListener(
+          'videodatachange',
+          this.videoChangeListener as EventListener,
+        );
+        this.videoChangeListener = null;
+      }
+      this.fastAverageColor?.destroy();
+      this.fastAverageColor = null;
+      document.body.classList.remove('seekbar-theme');
+      document.documentElement.style.removeProperty(COLOR_KEY);
+      document.documentElement.style.removeProperty(DARK_COLOR_KEY);
+      document.documentElement.style.removeProperty(RATIO_KEY);
     },
     onConfigChange(config) {
       document.documentElement.style.setProperty(

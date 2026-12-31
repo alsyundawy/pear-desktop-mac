@@ -6,9 +6,17 @@
   </a>
 </p>
 
-# Memory & CPU Performance Profiling Guide: Pear Desktop
+# Memory & CPU Performance Profiling Guide: Pear Desktop (v3.11.10)
 
 This document outlines the standard operating procedures for auditing, profiling, and benchmarking memory and CPU performance across main and renderer processes.
+
+> **v3.11.10 Performance & Runtime Updates**:
+>
+> - **Targeted `mdui` imports & production CSS injection**: Switched `src/renderer.ts` to targeted `button-icon.js` / `tooltip.js` imports and injected emitted `dist/renderer/youtube-music.css` (22.68 kB) via `loadProductionRenderer()` in `src/index.ts`.
+> - **Unified WebAudio graph**: Routed renderer audio initialization through `getAudioGraph(video)` to prevent duplicate `createMediaElementSource` allocations and `InvalidStateError`.
+> - **Lower background timer load**: Replaced the 2 ms (500 Hz) stacked `skip-silences` loop with a single pause-aware 50 ms polling loop; added `content-visibility: auto; contain-intrinsic-size: auto 56px;` on playlist rows in `src/plugins/in-app-menu/titlebar.css`.
+> - **Compositor-friendly lyrics glow**: Defaulted `--lyrics-glow-name` in `src/plugins/synced-lyrics/style.css` to `lyrics-glow-composited` with `prefers-reduced-motion` support.
+> - **Clean teardowns**: Fixed listener, `MutationObserver`, `ResizeObserver`, `MediaStream`, and WebGL context leaks across `album-color-theme`, `clock`, `custom-output-device`, `disable-autoplay`, `in-app-menu`, `playback-speed`, `quality-changer`, `synced-lyrics`, and `visualizer`.
 
 ---
 

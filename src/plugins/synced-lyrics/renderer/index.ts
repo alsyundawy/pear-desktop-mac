@@ -1,10 +1,11 @@
 import { createRenderer } from '@/utils';
 import { waitForElement } from '@/utils/wait-for-element';
 
+import { setNetFetch } from './ipc-bridge';
 import { disposeReactiveRoot } from './reactive-root';
 import { setConfig, setCurrentTime } from './renderer';
 import { fetchLyrics } from './store';
-import { selectors, tabStates } from './utils';
+import { disposeLyricsContainer, selectors, tabStates } from './utils';
 
 import type { SyncedLyricsPluginConfig } from '../types';
 import type { SongInfo } from '@/providers/song-info';
@@ -32,8 +33,10 @@ export const renderer = createRenderer<
   {
     observerCallback: MutationCallback;
     observer?: MutationObserver;
+    playerApi?: MusicPlayer | null;
+    progressListener?: (seconds: number) => void;
+    stateChangeListener?: () => void;
     videoDataChange: () => Promise<void>;
-    updateTimestampInterval?: NodeJS.Timeout | string | number;
   },
   SyncedLyricsPluginConfig
 >({
@@ -50,7 +53,7 @@ export const renderer = createRenderer<
           header.removeAttribute('disabled');
           break;
         case 'aria-selected':
-          tabStates[header.ariaSelected ?? 'false']();
+          tabStates[header.ariaSelected === 'true' ? 'true' : 'false']();
           break;
       }
     }
@@ -58,15 +61,18 @@ export const renderer = createRenderer<
 
   async onPlayerApiReady(api: MusicPlayer) {
     playerApi = api;
+    this.playerApi = api;
+
+    this.progressListener = (seconds: number) => {
+      setCurrentTime(seconds * 1000);
+    };
+    this.stateChangeListener = () => {
+      setCurrentTime((playerApi?.getCurrentTime() ?? 0) * 1000);
+    };
 
     api.addEventListener('videodatachange', this.videoDataChange);
-
-    api.addEventListener('onVideoProgress', (seconds) => {
-      setCurrentTime(seconds * 1000);
-    });
-    api.addEventListener('onStateChange', () => {
-      setCurrentTime((playerApi?.getCurrentTime() ?? 0) * 1000);
-    });
+    api.addEventListener('onVideoProgress', this.progressListener);
+    api.addEventListener('onStateChange', this.stateChangeListener);
 
     await this.videoDataChange();
   },
@@ -80,7 +86,7 @@ export const renderer = createRenderer<
     // Force the lyrics tab to be enabled at all times.
     const header = await waitForElement<HTMLElement>(selectors.head);
     header.removeAttribute('disabled');
-    tabStates[header.ariaSelected ?? 'false']();
+    tabStates[header.ariaSelected === 'true' ? 'true' : 'false']();
 
     this.observer.observe(header, { attributes: true });
     header.removeAttribute('disabled');
@@ -93,6 +99,7 @@ export const renderer = createRenderer<
     );
 
     internalNetFetch = ctx.ipc.invoke.bind(ctx.ipc, 'synced-lyrics:fetch');
+    setNetFetch(internalNetFetch);
 
     setConfig(await ctx.getConfig());
 
@@ -103,6 +110,28 @@ export const renderer = createRenderer<
 
   stop() {
     document.documentElement.removeAttribute('data-lyrics-performance');
+    this.observer?.disconnect();
+    this.observer = undefined;
+    if (this.playerApi) {
+      this.playerApi.removeEventListener(
+        'videodatachange',
+        this.videoDataChange,
+      );
+      if (this.progressListener) {
+        this.playerApi.removeEventListener(
+          'onVideoProgress',
+          this.progressListener,
+        );
+      }
+      if (this.stateChangeListener) {
+        this.playerApi.removeEventListener(
+          'onStateChange',
+          this.stateChangeListener,
+        );
+      }
+      this.playerApi = null;
+    }
+    disposeLyricsContainer();
     disposeReactiveRoot();
   },
 });

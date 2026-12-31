@@ -1,20 +1,40 @@
-import path from 'node:path';
-
 import { app, BrowserWindow, ipcMain } from 'electron';
 
 import * as config from '@/config';
+
+const ALLOWED_RELOAD_HOSTS = new Set([
+  'music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com',
+  'www.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com',
+  '\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com',
+]);
+
+const getSafeReloadUrl = (): string => {
+  const candidate = config.get('url');
+  try {
+    const parsed = new URL(candidate);
+    if (
+      parsed.protocol === 'https:' &&
+      ALLOWED_RELOAD_HOSTS.has(parsed.hostname)
+    ) {
+      return parsed.toString();
+    }
+  } catch {
+    // Fall back to default URL
+  }
+  return config.defaultConfig.url;
+};
 
 export const restart = () => restartInternal();
 
 export const setupAppControls = () => {
   ipcMain.on('peard:restart', restart);
   ipcMain.handle('peard:get-downloads-folder', () => app.getPath('downloads'));
-  ipcMain.on('peard:reload', () =>
-    BrowserWindow.getFocusedWindow()?.webContents.loadURL(config.get('url')),
-  );
-  ipcMain.handle('peard:get-path', (_, ...args: string[]) =>
-    path.join(...args),
-  );
+  ipcMain.on('peard:reload', () => {
+    const win = BrowserWindow.getFocusedWindow();
+    if (win && !win.isDestroyed()) {
+      void win.webContents.loadURL(getSafeReloadUrl());
+    }
+  });
 };
 
 function restartInternal() {

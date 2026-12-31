@@ -1,4 +1,5 @@
 let observer: MutationObserver | null = null;
+let savedState: { playbackRate: number; muted: boolean } | null = null;
 
 function skipAd(target: Element): void {
   const skipButton = target.querySelector<HTMLButtonElement>(
@@ -13,31 +14,37 @@ function speedUpAndMute(player: Element, isAdShowing: boolean): void {
   const video = player.querySelector<HTMLVideoElement>('video');
   if (!video) return;
   if (isAdShowing) {
+    if (!savedState) {
+      savedState = {
+        playbackRate: video.playbackRate,
+        muted: video.muted,
+      };
+    }
     video.playbackRate = 16;
     video.muted = true;
-  } else {
-    video.playbackRate = 1;
-    video.muted = false;
+  } else if (savedState) {
+    video.playbackRate = savedState.playbackRate;
+    video.muted = savedState.muted;
+    savedState = null;
   }
 }
 
 export const loadAdSpeedup = (): void => {
   if (observer) return;
-  const player = document.querySelector<HTMLVideoElement>('#movie_player');
+  const player = document.querySelector<HTMLElement>('#movie_player');
   if (!player) return;
 
   observer = new MutationObserver((mutations) => {
     for (const mutation of mutations) {
       if (
         mutation.type === 'attributes' &&
-        mutation.attributeName === 'class'
+        mutation.attributeName === 'class' &&
+        mutation.target === player
       ) {
-        const target = mutation.target as HTMLElement;
-
         const isAdShowing =
-          target.classList.contains('ad-showing') ||
-          target.classList.contains('ad-interrupting');
-        speedUpAndMute(target, isAdShowing);
+          player.classList.contains('ad-showing') ||
+          player.classList.contains('ad-interrupting');
+        speedUpAndMute(player, isAdShowing);
       }
       if (
         mutation.type === 'childList' &&
@@ -51,6 +58,7 @@ export const loadAdSpeedup = (): void => {
 
   observer.observe(player, {
     attributes: true,
+    attributeFilter: ['class'],
     childList: true,
     subtree: true,
   });
@@ -66,5 +74,11 @@ export const unloadAdSpeedup = (): void => {
   if (observer) {
     observer.disconnect();
     observer = null;
+  }
+  const player = document.querySelector<HTMLElement>('#movie_player');
+  if (player && savedState) {
+    speedUpAndMute(player, false);
+  } else {
+    savedState = null;
   }
 };

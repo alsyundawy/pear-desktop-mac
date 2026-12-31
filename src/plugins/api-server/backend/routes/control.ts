@@ -1,5 +1,4 @@
 import { createRoute, z } from '@hono/zod-openapi';
-import { ipcMain } from 'electron';
 
 import { getSongControls } from '@/providers/song-controls';
 import {
@@ -9,6 +8,7 @@ import {
 } from '@/types/datahost-get-state';
 
 import { API_VERSION } from '../api-version';
+import { requestIpcResponse } from '../ipc-request';
 import {
   AddSongToQueueSchema,
   GoBackSchema,
@@ -363,7 +363,11 @@ const routes = {
         description: 'Success',
         content: {
           'application/json': {
-            schema: z.object({}),
+            schema: z.object({
+              items: z.array(z.unknown()).optional(),
+              autoPlaying: z.boolean().optional(),
+              continuation: z.string().optional(),
+            }),
           },
         },
       },
@@ -422,7 +426,13 @@ const routes = {
         description: 'Success',
         content: {
           'application/json': {
-            schema: SongInfoSchema,
+            schema: z.object({
+              title: z.string().optional(),
+              videoId: z.string().optional(),
+              thumbnail: z.unknown().optional(),
+              lengthText: z.unknown().optional(),
+              shortBylineText: z.unknown().optional(),
+            }),
           },
         },
       },
@@ -441,7 +451,11 @@ const routes = {
         description: 'Success',
         content: {
           'application/json': {
-            schema: z.object({}),
+            schema: z.object({
+              items: z.array(z.unknown()).optional(),
+              autoPlaying: z.boolean().optional(),
+              continuation: z.string().optional(),
+            }),
           },
         },
       },
@@ -559,9 +573,12 @@ const routes = {
         description: 'Success',
         content: {
           'application/json': {
-            schema: z.object({}),
+            schema: z.record(z.string(), z.unknown()),
           },
         },
+      },
+      204: {
+        description: 'No search results',
       },
     },
   }),
@@ -648,21 +665,14 @@ export const register = (
   });
 
   app.openapi(routes.getShuffleState, async (ctx) => {
-    const stateResponsePromise = new Promise<boolean>((resolve) => {
-      ipcMain.once(
-        'peard:get-shuffle-response',
-        (_, isShuffled: boolean | undefined) => {
-          return resolve(!!isShuffled);
-        },
-      );
-
-      controller.requestShuffleInformation();
-    });
-
-    const isShuffled = await stateResponsePromise;
+    const isShuffled = await requestIpcResponse<boolean | undefined>(
+      window,
+      'peard:get-shuffle',
+      'peard:get-shuffle-response',
+    );
 
     ctx.status(200);
-    return ctx.json({ state: isShuffled });
+    return ctx.json({ state: isShuffled === undefined ? null : !!isShuffled });
   });
 
   app.openapi(routes.shuffle, (ctx) => {
@@ -711,21 +721,14 @@ export const register = (
   });
 
   app.openapi(routes.getFullscreenState, async (ctx) => {
-    const stateResponsePromise = new Promise<boolean>((resolve) => {
-      ipcMain.once(
-        'peard:set-fullscreen',
-        (_, isFullscreen: boolean | undefined) => {
-          return resolve(!!isFullscreen);
-        },
-      );
-
-      controller.requestFullscreenInformation();
-    });
-
-    const fullscreen = await stateResponsePromise;
+    const fullscreen = await requestIpcResponse<boolean | undefined>(
+      window,
+      'peard:get-fullscreen',
+      'peard:set-fullscreen',
+    );
 
     ctx.status(200);
-    return ctx.json({ state: fullscreen });
+    return ctx.json({ state: !!fullscreen });
   });
 
   const songInfo = async (ctx: Context) => {
@@ -747,15 +750,11 @@ export const register = (
 
   // Queue
   const queueInfo = async (ctx: Context) => {
-    const queueResponsePromise = new Promise<QueueResponse>((resolve) => {
-      ipcMain.once('peard:get-queue-response', (_, queue: QueueResponse) => {
-        return resolve(queue);
-      });
-
-      controller.requestQueueInformation();
-    });
-
-    const info = await queueResponsePromise;
+    const info = await requestIpcResponse<QueueResponse>(
+      window,
+      'peard:get-queue',
+      'peard:get-queue-response',
+    );
 
     if (!info) {
       ctx.status(204);
@@ -769,15 +768,11 @@ export const register = (
   app.openapi(routes.queueInfo, queueInfo);
 
   app.openapi(routes.nextSongInfo, async (ctx) => {
-    const queueResponsePromise = new Promise<QueueResponse>((resolve) => {
-      ipcMain.once('peard:get-queue-response', (_, queue: QueueResponse) => {
-        return resolve(queue);
-      });
-
-      controller.requestQueueInformation();
-    });
-
-    const queue = await queueResponsePromise;
+    const queue = await requestIpcResponse<QueueResponse>(
+      window,
+      'peard:get-queue',
+      'peard:get-queue-response',
+    );
 
     if (!queue?.items || queue.items.length === 0) {
       ctx.status(204);
@@ -795,8 +790,8 @@ export const register = (
 
     // Get the next song (currentIndex + 1)
     const nextIndex = currentIndex + 1;
-    if (nextIndex >= queue.items.length) {
-      // No next song available
+    if (currentIndex < 0 || nextIndex >= queue.items.length) {
+      // No currently selected or next song available
       ctx.status(204);
       return ctx.body(null);
     }
@@ -833,7 +828,7 @@ export const register = (
     return ctx.body(null);
   });
   app.openapi(routes.moveSongInQueue, (ctx) => {
-    const index = Number(ctx.req.param('index'));
+    const { index } = ctx.req.valid('param');
     const { toIndex } = ctx.req.valid('json');
     controller.moveSongInQueue(index, toIndex);
 
@@ -841,7 +836,7 @@ export const register = (
     return ctx.body(null);
   });
   app.openapi(routes.removeSongFromQueue, (ctx) => {
-    const index = Number(ctx.req.param('index'));
+    const { index } = ctx.req.valid('param');
     controller.removeSongFromQueue(index);
 
     ctx.status(204);
@@ -862,9 +857,19 @@ export const register = (
   });
   app.openapi(routes.search, async (ctx) => {
     const { query, params, continuation } = ctx.req.valid('json');
-    const response = await controller.search(query, params, continuation);
+    const response = await requestIpcResponse<Record<string, unknown>>(
+      window,
+      'peard:search',
+      'peard:search-results',
+      [query, params, continuation],
+    );
+
+    if (!response) {
+      ctx.status(204);
+      return ctx.body(null);
+    }
 
     ctx.status(200);
-    return ctx.json(response as object);
+    return ctx.json(response);
   });
 };

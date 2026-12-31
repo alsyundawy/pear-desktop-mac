@@ -29,20 +29,22 @@ export type PreciseVolumePluginConfig = {
   savedVolume: number | undefined;
 };
 
+const defaultConfig: PreciseVolumePluginConfig = {
+  enabled: false,
+  steps: 1,
+  arrowsShortcut: true,
+  globalShortcuts: {
+    volumeUp: '',
+    volumeDown: '',
+  },
+  savedVolume: undefined,
+};
+
 export default createPlugin({
   name: () => t('plugins.precise-volume.name'),
   description: () => t('plugins.precise-volume.description'),
   restartNeeded: true,
-  config: {
-    enabled: false,
-    steps: 1,
-    arrowsShortcut: true,
-    globalShortcuts: {
-      volumeUp: '',
-      volumeDown: '',
-    },
-    savedVolume: undefined,
-  } as PreciseVolumePluginConfig,
+  config: defaultConfig,
   stylesheets: [hudStyle],
   menu: async ({ setConfig, getConfig, window }) => {
     const config = await getConfig();
@@ -156,7 +158,7 @@ export default createPlugin({
         label: t('plugins.precise-volume.menu.global-shortcuts'),
         type: 'checkbox',
         checked: Boolean(
-          config.globalShortcuts?.volumeUp ??
+          config.globalShortcuts?.volumeUp ||
           config.globalShortcuts?.volumeDown,
         ),
         click: (item) => promptGlobalShortcuts(config, item),

@@ -29,8 +29,9 @@ const EmptyLine = (props: SyncedLineProps) => {
   const index = createMemo(() => {
     const progress = currentTime() - props.line.timeInMs;
     const total = props.line.duration;
+    if (!Number.isFinite(total) || total <= 0) return 0;
 
-    const percentage = Math.min(1, progress / total);
+    const percentage = Math.min(1, Math.max(0, progress / total));
     return Math.max(0, Math.floor((states().length - 1) * percentage));
   });
 
@@ -39,11 +40,6 @@ const EmptyLine = (props: SyncedLineProps) => {
       class={`synced-line ${props.status}`}
       onClick={() => {
         seekPlayer((props.line.timeInMs + 10) / 1000);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          seekPlayer((props.line.timeInMs + 10) / 1000);
-        }
       }}
       type="button"
     >
@@ -103,10 +99,23 @@ export const SyncedLine = (props: SyncedLineProps) => {
   createEffect(() => {
     const input = canonicalize(text());
     if (!config()?.romanization) return;
+    let cancelled = false;
 
-    void romanize(input).then((result) => {
-      setRomanization(canonicalize(result));
-    });
+    void romanize(input)
+      .then((result) => {
+        if (!cancelled) {
+          setRomanization(canonicalize(result));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRomanization('');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   });
 
   return (
@@ -115,11 +124,6 @@ export const SyncedLine = (props: SyncedLineProps) => {
         class={`synced-line ${props.status}`}
         onClick={() => {
           seekPlayer((props.line.timeInMs + 10) / 1000);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            seekPlayer((props.line.timeInMs + 10) / 1000);
-          }
         }}
         type="button"
       >
@@ -138,9 +142,12 @@ export const SyncedLine = (props: SyncedLineProps) => {
             class="text-lyrics"
             ref={(div: HTMLDivElement) => {
               // Note (upstream): even though the duration is properly set, all lines share the same animation duration
+              const durationSec = Number.isFinite(props.line.duration)
+                ? Math.max(0.1, props.line.duration / 1000)
+                : 4;
               div.style.setProperty(
                 '--lyrics-duration',
-                `${props.line.duration / 1000}s`,
+                `${durationSec}s`,
                 'important',
               );
             }}

@@ -4,116 +4,141 @@ import { type BrowserWindow, ipcMain } from 'electron';
 import { LikeType } from '@/types/datahost-get-state';
 
 // see protocol-handler.ts
-type ArgsType<T> = T | string[] | undefined;
+type ArgsType<T> = T | string | string[] | undefined;
 
-const parseNumberFromArgsType = (args: ArgsType<number>) => {
+const parseNumberFromArgsType = (args: ArgsType<number>): number | null => {
+  let raw: string | number | undefined;
   if (typeof args === 'number') {
-    return args;
+    raw = args;
+  } else if (typeof args === 'string') {
+    raw = args;
   } else if (Array.isArray(args)) {
-    return Number(args[0]);
+    raw = args[0];
   } else {
     return null;
   }
+
+  if (typeof raw === 'string' && raw.trim() === '') {
+    return null;
+  }
+
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : null;
 };
 
-const parseBooleanFromArgsType = (args: ArgsType<boolean>) => {
+const parseBooleanFromArgsType = (args: ArgsType<boolean>): boolean | null => {
   if (typeof args === 'boolean') {
     return args;
-  } else if (Array.isArray(args)) {
-    return args[0] === 'true';
-  } else {
-    return null;
   }
+  const raw =
+    typeof args === 'string' ? args : Array.isArray(args) ? args[0] : undefined;
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  return null;
 };
 
-const parseStringFromArgsType = (args: ArgsType<string>) => {
+const parseStringFromArgsType = (args: ArgsType<string>): string | null => {
   if (typeof args === 'string') {
     return args;
-  } else if (Array.isArray(args)) {
-    return args[0];
-  } else {
-    return null;
   }
+  if (Array.isArray(args) && typeof args[0] === 'string') {
+    return args[0];
+  }
+  return null;
 };
 
+const ALLOWED_QUEUE_POSITIONS = new Set([
+  'INSERT_AT_END',
+  'INSERT_AFTER_CURRENT_VIDEO',
+]);
+const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
 export const getSongControls = (win: BrowserWindow) => {
+  const sendSafe = (channel: string, ...args: unknown[]) => {
+    if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+      win.webContents.send(channel, ...args);
+    }
+  };
+
   return {
     // Playback
-    previous: () => win.webContents.send('peard:previous-video'),
-    next: () => win.webContents.send('peard:next-video'),
-    play: () => win.webContents.send('peard:play'),
-    pause: () => win.webContents.send('peard:pause'),
-    playPause: () => win.webContents.send('peard:toggle-play'),
-    like: () => win.webContents.send('peard:update-like', LikeType.Like),
-    dislike: () => win.webContents.send('peard:update-like', LikeType.Dislike),
+    previous: () => sendSafe('peard:previous-video'),
+    next: () => sendSafe('peard:next-video'),
+    play: () => sendSafe('peard:play'),
+    pause: () => sendSafe('peard:pause'),
+    playPause: () => sendSafe('peard:toggle-play'),
+    like: () => sendSafe('peard:update-like', LikeType.Like),
+    dislike: () => sendSafe('peard:update-like', LikeType.Dislike),
     seekTo: (seconds: ArgsType<number>) => {
       const secondsNumber = parseNumberFromArgsType(seconds);
-      if (secondsNumber !== null) {
-        win.webContents.send('peard:seek-to', seconds);
+      if (secondsNumber !== null && secondsNumber >= 0) {
+        sendSafe('peard:seek-to', secondsNumber);
       }
     },
     goBack: (seconds: ArgsType<number>) => {
       const secondsNumber = parseNumberFromArgsType(seconds);
       if (secondsNumber !== null) {
-        win.webContents.send('peard:seek-by', -secondsNumber);
+        sendSafe('peard:seek-by', -Math.abs(secondsNumber));
       }
     },
     goForward: (seconds: ArgsType<number>) => {
       const secondsNumber = parseNumberFromArgsType(seconds);
       if (secondsNumber !== null) {
-        win.webContents.send('peard:seek-by', seconds);
+        sendSafe('peard:seek-by', secondsNumber);
       }
     },
     requestShuffleInformation: () => {
-      win.webContents.send('peard:get-shuffle');
+      sendSafe('peard:get-shuffle');
     },
-    shuffle: () => win.webContents.send('peard:shuffle'),
+    shuffle: () => sendSafe('peard:shuffle'),
     switchRepeat: (n: ArgsType<number> = 1) => {
       const repeat = parseNumberFromArgsType(n);
-      if (repeat !== null) {
-        win.webContents.send('peard:switch-repeat', n);
+      if (repeat !== null && repeat >= 1) {
+        sendSafe('peard:switch-repeat', Math.min(10, Math.floor(repeat)));
       }
     },
     // General
     setVolume: (volume: ArgsType<number>) => {
       const volumeNumber = parseNumberFromArgsType(volume);
       if (volumeNumber !== null) {
-        win.webContents.send('peard:update-volume', volume);
+        sendSafe(
+          'peard:update-volume',
+          Math.min(100, Math.max(0, volumeNumber)),
+        );
       }
     },
     setFullscreen: (isFullscreen: ArgsType<boolean>) => {
       const isFullscreenValue = parseBooleanFromArgsType(isFullscreen);
-      if (isFullscreenValue !== null) {
+      if (isFullscreenValue !== null && !win.isDestroyed()) {
         win.setFullScreen(isFullscreenValue);
-        win.webContents.send(
-          'peard:click-fullscreen-button',
-          isFullscreenValue,
-        );
+        sendSafe('peard:click-fullscreen-button', isFullscreenValue);
       }
     },
     requestFullscreenInformation: () => {
-      win.webContents.send('peard:get-fullscreen');
+      sendSafe('peard:get-fullscreen');
     },
     requestQueueInformation: () => {
-      win.webContents.send('peard:get-queue');
+      sendSafe('peard:get-queue');
     },
-    muteUnmute: () => win.webContents.send('peard:toggle-mute'),
+    muteUnmute: () => sendSafe('peard:toggle-mute'),
     openSearchBox: () => {
-      win.webContents.sendInputEvent({
-        type: 'keyDown',
-        keyCode: '/',
-      });
+      if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+        win.webContents.sendInputEvent({
+          type: 'keyDown',
+          keyCode: '/',
+        });
+      }
     },
     // Queue
     addSongToQueue: (videoId: string, queueInsertPosition: string) => {
       const videoIdValue = parseStringFromArgsType(videoId);
-      if (videoIdValue === null) return;
+      if (videoIdValue === null || !VIDEO_ID_RE.test(videoIdValue)) return;
 
-      win.webContents.send(
-        'peard:add-to-queue',
-        videoIdValue,
-        queueInsertPosition,
-      );
+      const safePosition = ALLOWED_QUEUE_POSITIONS.has(queueInsertPosition)
+        ? queueInsertPosition
+        : 'INSERT_AT_END';
+
+      sendSafe('peard:add-to-queue', videoIdValue, safePosition);
     },
     moveSongInQueue: (
       fromIndex: ArgsType<number>,
@@ -123,28 +148,46 @@ export const getSongControls = (win: BrowserWindow) => {
       const toIndexValue = parseNumberFromArgsType(toIndex);
       if (fromIndexValue === null || toIndexValue === null) return;
 
-      win.webContents.send('peard:move-in-queue', fromIndexValue, toIndexValue);
+      sendSafe(
+        'peard:move-in-queue',
+        Math.max(0, Math.floor(fromIndexValue)),
+        Math.max(0, Math.floor(toIndexValue)),
+      );
     },
     removeSongFromQueue: (index: ArgsType<number>) => {
       const indexValue = parseNumberFromArgsType(index);
       if (indexValue === null) return;
 
-      win.webContents.send('peard:remove-from-queue', indexValue);
+      sendSafe('peard:remove-from-queue', Math.max(0, Math.floor(indexValue)));
     },
     setQueueIndex: (index: ArgsType<number>) => {
       const indexValue = parseNumberFromArgsType(index);
       if (indexValue === null) return;
 
-      win.webContents.send('peard:set-queue-index', indexValue);
+      sendSafe('peard:set-queue-index', Math.max(0, Math.floor(indexValue)));
     },
-    clearQueue: () => win.webContents.send('peard:clear-queue'),
+    clearQueue: () => sendSafe('peard:clear-queue'),
 
     search: (query: string, params?: string, continuation?: string) =>
       new Promise((resolve) => {
-        ipcMain.once('peard:search-results', (_, result) => {
-          resolve(result as string);
-        });
-        win.webContents.send('peard:search', query, params, continuation);
+        if (win.isDestroyed() || win.webContents.isDestroyed()) {
+          resolve(undefined);
+          return;
+        }
+        let settled = false;
+        const finish = (value: unknown) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          ipcMain.removeListener('peard:search-results', onResult);
+          resolve(value);
+        };
+        const onResult = (_: Electron.IpcMainEvent, result: unknown) => {
+          finish(result);
+        };
+        const timer = setTimeout(() => finish(undefined), 5000);
+        ipcMain.once('peard:search-results', onResult);
+        sendSafe('peard:search', query, params, continuation);
       }),
   };
 };

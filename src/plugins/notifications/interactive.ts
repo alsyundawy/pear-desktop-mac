@@ -1,3 +1,5 @@
+import { pathToFileURL } from 'node:url';
+
 import { app, type BrowserWindow, Notification } from 'electron';
 
 import playIcon from '@assets/media-icons-black/play.png?asset&asarUnpack';
@@ -25,6 +27,15 @@ import type { BackendContext } from '@/types/contexts';
 
 let songControls: ReturnType<typeof getSongControls>;
 let savedNotification: Notification | undefined;
+let closeNotificationTimer: NodeJS.Timeout | undefined;
+
+const escapeXml = (value: string): string =>
+  value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&apos;');
 
 type Accessor<T> = () => T;
 
@@ -58,10 +69,21 @@ export default (
     });
 
     // To fix the notification not closing
-    setTimeout(() => savedNotification?.close(), 5000);
+    if (closeNotificationTimer) {
+      clearTimeout(closeNotificationTimer);
+    }
+    const currentNotification = savedNotification;
+    closeNotificationTimer = setTimeout(() => {
+      if (savedNotification === currentNotification) {
+        currentNotification.close();
+      }
+      closeNotificationTimer = undefined;
+    }, 5000);
 
     savedNotification.on('close', () => {
-      savedNotification = undefined;
+      if (savedNotification === currentNotification) {
+        savedNotification = undefined;
+      }
     });
 
     savedNotification.show();
@@ -114,16 +136,18 @@ export default (
 
   const display = (kind: keyof typeof mediaIcons) => {
     if (config().toastStyle === ToastStyles.legacy) {
-      return `content="${mediaIcons[kind]}"`;
+      return `content="${escapeXml(mediaIcons[kind])}"`;
     }
 
+    const iconFile = selectIcon(kind);
+    const imageUri = iconFile ? pathToFileURL(iconFile).href : '';
     return `\
             content="${
-              config().toastStyle
+              config().hideButtonText
                 ? ''
-                : kind.charAt(0).toUpperCase() + kind.slice(1)
+                : escapeXml(kind.charAt(0).toUpperCase() + kind.slice(1))
             }"\
-            imageUri="file:///${selectIcon(kind)}"
+            imageUri="${escapeXml(imageUri)}"
         `;
   };
 
@@ -159,9 +183,9 @@ export default (
   ) =>
     toast(
       `\
-            <image id="1" src="${imgSrc}" name="Image" ${placement}/>
-            <text id="1">${title}</text>
-            <text id="2">${artist}</text>\
+            <image id="1" src="${escapeXml(imgSrc)}" name="Image" ${placement}/>
+            <text id="1">${escapeXml(title)}</text>
+            <text id="2">${escapeXml(artist)}</text>\
 `,
       isPaused ?? false,
     );
@@ -178,12 +202,12 @@ export default (
   const xmlBannerTopCustom = (songInfo: SongInfo, imgSrc: string) =>
     toast(
       `\
-            <image id="1" src="${imgSrc}" name="Image" />
+            <image id="1" src="${escapeXml(imgSrc)}" name="Image" />
             <text>ㅤ</text>
             <group>
                 <subgroup>
-                    <text hint-style="body">${songInfo.title}</text>
-                    <text hint-style="captionSubtle">${songInfo.artist}</text>
+                    <text hint-style="body">${escapeXml(songInfo.title)}</text>
+                    <text hint-style="captionSubtle">${escapeXml(songInfo.artist)}</text>
                 </subgroup>
                 ${xmlMoreData(songInfo)}
             </group>\
@@ -195,7 +219,7 @@ export default (
 <subgroup hint-textStacking="bottom">
     ${
       album
-        ? `<text hint-style="captionSubtle" hint-wrap="true" hint-align="right">${album}</text>`
+        ? `<text hint-style="captionSubtle" hint-wrap="true" hint-align="right">${escapeXml(album)}</text>`
         : ''
     }
     <text hint-style="captionSubtle" hint-wrap="true" hint-align="right">${secondsToMinutes(
@@ -215,11 +239,11 @@ export default (
                 <subgroup hint-weight="1" hint-textStacking="center">
                     <text hint-align="center" hint-style="${titleFontPicker(
                       title,
-                    )}">${title}</text>
-                    <text hint-align="center" hint-style="SubtitleSubtle">${artist}</text>
+                    )}">${escapeXml(title)}</text>
+                    <text hint-align="center" hint-style="SubtitleSubtle">${escapeXml(artist)}</text>
                 </subgroup>
             </group>
-            <image id="1" src="${imgSrc}" name="Image"  hint-removeMargin="true" />\
+            <image id="1" src="${escapeXml(imgSrc)}" name="Image"  hint-removeMargin="true" />\
 `,
       isPaused ?? false,
     );
@@ -230,14 +254,14 @@ export default (
   ) =>
     toast(
       `\
-            <image id="1" src="${imgSrc}" name="Image" />
+            <image id="1" src="${escapeXml(imgSrc)}" name="Image" />
             <text>ㅤ</text>
             <group>
                 <subgroup hint-weight="1" hint-textStacking="center">
                     <text hint-align="center" hint-style="${titleFontPicker(
                       title,
-                    )}">${title}</text>
-                    <text hint-align="center" hint-style="SubtitleSubtle">${artist}</text>
+                    )}">${escapeXml(title)}</text>
+                    <text hint-align="center" hint-style="SubtitleSubtle">${escapeXml(artist)}</text>
                 </subgroup>
             </group>\
 `,
@@ -320,6 +344,7 @@ export default (
       // @ts-expect-error: cmd is a key of songControls
       songControls[cmd as keyof typeof songControls](...args);
       if (
+        savedSongInfo &&
         config().refreshOnPlayPause &&
         (cmd === 'pause' || (cmd === 'play' && !config().unpauseNotification))
       ) {

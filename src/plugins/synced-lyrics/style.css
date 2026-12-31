@@ -64,7 +64,7 @@
     lyrics-wobble var(--lyrics-wobble-duration) forwards;
   --lyrics-scale-duration: 0.166s;
   --lyrics-opacity-transition: 0.33s;
-  --lyrics-glow-name: lyrics-glow;
+  --lyrics-glow-name: lyrics-glow-composited;
   --lyrics-glow-duration: var(--lyrics-duration);
   --lyrics-wobble-duration: calc(var(--lyrics-duration) / 2);
 
@@ -114,7 +114,7 @@ button.synced-line {
   justify-content: left;
   text-align: left;
   margin: 0.5rem 20px 0.5rem 0;
-  transition: all 0.3s ease-in-out;
+  transition: opacity 0.3s ease-in-out;
 }
 
 .warning-lyrics {
@@ -139,6 +139,7 @@ button.synced-line {
   text-align: left;
   margin: var(--global-margin) 0;
   transform-origin: 0 50%;
+  overflow-wrap: break-word;
 
   &.lrc-header {
     color: var(--ytmusic-color-grey5) !important;
@@ -231,15 +232,21 @@ button.synced-line {
 .lyrics-picker-dot {
   display: inline-block;
   cursor: pointer;
-  width: 5px;
-  height: 5px;
-  margin: 0 4px 0;
+  width: 8px;
+  height: 8px;
+  margin: 0 4px;
   border-radius: 200px;
-  border: 1px solid #6e7c7c7f;
-  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  padding: 8px;
+  background-clip: content-box;
   outline: none;
   box-sizing: content-box;
   vertical-align: middle;
+}
+
+.lyrics-picker-dot:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 
 .lyrics-picker-left,
@@ -330,5 +337,15 @@ div:has(> .lyrics-picker) {
   height: 100% !important;
   width: 100%;
   overflow-y: auto !important;
-  -webkit-overflow-scrolling: touch;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .current .text-lyrics > span > span {
+    animation: none;
+  }
+  .text-lyrics,
+  .lyrics-picker-item,
+  .synced-lyrics {
+    transition: none;
+  }
 }

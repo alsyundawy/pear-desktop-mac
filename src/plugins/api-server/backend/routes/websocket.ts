@@ -53,9 +53,14 @@ export const register = (
   const sockets = new Set<WSContext<WebSocketLike>>();
 
   const send = (type: DataTypes, state: Partial<PlayerState>) => {
-    sockets.forEach((socket) =>
-      socket.send(JSON.stringify({ type, ...state })),
-    );
+    const payload = JSON.stringify({ type, ...state });
+    for (const socket of sockets) {
+      try {
+        socket.send(payload);
+      } catch {
+        sockets.delete(socket);
+      }
+    }
   };
 
   const createPlayerState = ({
@@ -154,9 +159,13 @@ export const register = (
         const config = await getConfig();
 
         if (config.authStrategy !== AuthStrategy.NONE) {
-          const token = ctx.req.query('token');
+          const authHeader = ctx.req.header('authorization');
+          const bearerToken = authHeader?.startsWith('Bearer ')
+            ? authHeader.slice(7).trim()
+            : undefined;
+          const token = bearerToken || ctx.req.query('token');
 
-          if (!token) {
+          if (!token || !config.secret) {
             ws.close(1008, 'Unauthorized');
             return;
           }
@@ -200,6 +209,10 @@ export const register = (
       },
 
       onClose(_, ws) {
+        sockets.delete(ws);
+      },
+
+      onError(_, ws) {
         sockets.delete(ws);
       },
     })) as (ctx: Context, next: Next) => Promise<Response>,

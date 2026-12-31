@@ -163,11 +163,7 @@ const updateTrackGain = (retriesLeft = 4) => {
 const sourceMediaElement = (
   source: MediaElementAudioSourceNode | null,
 ): HTMLVideoElement | null =>
-  ((
-    source as
-      | (MediaElementAudioSourceNode & { mediaElement?: HTMLMediaElement })
-      | null
-  )?.mediaElement as HTMLVideoElement | undefined) ?? null;
+  (source?.mediaElement as HTMLVideoElement | undefined) ?? null;
 
 let videoSwapObserver: MutationObserver | null = null;
 
@@ -252,7 +248,7 @@ export default createPlugin({
     enabled: false,
     autoTrackGain: false,
     maxTrackGainDb: 12,
-  } as AudioCompressorPluginConfig,
+  },
 
   settings: [
     {

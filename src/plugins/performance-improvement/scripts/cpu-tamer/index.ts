@@ -5,9 +5,13 @@ const isGPUAccelerationAvailable = () => {
   // https://gist.github.com/cvan/042b2448fcecefafbb6a91469484cdf8
   try {
     const canvas = document.createElement('canvas');
-    return !!(
-      canvas.getContext('webgl') || canvas.getContext('experimental-webgl')
-    );
+    const gl =
+      canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+    if (gl && 'getExtension' in gl) {
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return true;
+    }
+    return false;
   } catch {
     return false;
   }

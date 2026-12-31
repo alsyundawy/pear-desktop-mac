@@ -91,7 +91,7 @@ export function normalizeFilters(value: unknown): EqualizerBand[] {
   return BAND_FREQUENCIES.map((_, index) =>
     normalizeBand(
       source[index] && typeof source[index] === 'object'
-        ? (source[index] as Partial<EqualizerBand>)
+        ? source[index]
         : undefined,
       index,
     ),

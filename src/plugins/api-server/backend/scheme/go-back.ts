@@ -1,5 +1,5 @@
 import { z } from '@hono/zod-openapi';
 
 export const GoBackSchema = z.object({
-  seconds: z.number(),
+  seconds: z.number().finite().min(0),
 });

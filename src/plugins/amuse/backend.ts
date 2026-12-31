@@ -56,7 +56,11 @@ export default createBackend({
     try {
       this.server = serve({
         fetch: this.app.fetch.bind(this.app),
+        hostname: '127.0.0.1',
         port: amusePort,
+      });
+      this.server.on('error', (err) => {
+        console.error('[Amuse] Server error:', err);
       });
     } catch (err) {
       console.error(err);
@@ -65,7 +69,9 @@ export default createBackend({
 
   stop() {
     if (this.server) {
-      this.server?.close();
+      this.server.close();
+      this.server = null;
     }
+    this.app = null;
   },
 });

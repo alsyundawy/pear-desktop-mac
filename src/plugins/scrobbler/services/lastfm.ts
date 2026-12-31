@@ -44,7 +44,11 @@ export class LastFmScrobbler extends ScrobblerBase {
   override async createSession(
     config: ScrobblerPluginConfig,
     setConfig: SetConfType,
+    retriesRemaining = 1,
   ): Promise<ScrobblerPluginConfig> {
+    if (!config.scrobblers.lastfm.token) {
+      config.scrobblers.lastfm.token = await createToken(config);
+    }
     // Get and store the session key
     const data = {
       api_key: config.scrobblers.lastfm.apiKey,
@@ -57,24 +61,27 @@ export class LastFmScrobbler extends ScrobblerBase {
       `${config.scrobblers.lastfm.apiRoot}${createQueryString(data, apiSignature)}`,
     );
     const json = (await response.json()) as {
-      error?: string;
+      error?: number | string;
       session?: {
         key: string;
       };
     };
-    if (json.error) {
+    if (json.error && retriesRemaining > 0) {
       config.scrobblers.lastfm.token = await createToken(config);
-      // If is successful, we need retry the request
       try {
         const authenticated = await authenticate(config, this.mainWindow);
         if (authenticated) {
-          await this.createSession(config, setConfig);
-        } else {
-          await setConfig(config);
+          return await this.createSession(
+            config,
+            setConfig,
+            retriesRemaining - 1,
+          );
         }
       } catch (err: unknown) {
         console.error('Failed to authenticate with Last.fm:', err);
       }
+      await setConfig(config);
+      return config;
     }
     if (json.session) {
       config.scrobblers.lastfm.sessionKey = json.session.key;
@@ -115,9 +122,7 @@ export class LastFmScrobbler extends ScrobblerBase {
     // This adds one scrobbled song to last.fm
     const data = {
       method: 'track.scrobble',
-      timestamp: Math.trunc(
-        (Date.now() - (songInfo.elapsedSeconds ?? 0)) / 1000,
-      ),
+      timestamp: Math.trunc(Date.now() / 1000 - (songInfo.elapsedSeconds ?? 0)),
     };
     this.postSongDataToAPI(songInfo, config, data, setConfig).catch(
       (err: unknown) => {
@@ -170,24 +175,29 @@ export class LastFmScrobbler extends ScrobblerBase {
 
     postData.api_sig = createApiSig(postData, config.scrobblers.lastfm.secret);
     const formData = createFormData(postData);
+    const apiRoot = config.scrobblers.lastfm.apiRoot.startsWith('https://')
+      ? config.scrobblers.lastfm.apiRoot
+      : 'https://ws.audioscrobbler.com/2.0/';
     try {
-      await net.fetch('https://ws.audioscrobbler.com/2.0/', {
+      const response = await net.fetch(apiRoot, {
         method: 'POST',
         body: formData,
+        signal: AbortSignal.timeout(10_000),
       });
-    } catch (error: unknown) {
-      const err = error as {
-        response?: {
-          data?: {
-            error: number;
-          };
-        };
+      const json = (await response.json().catch(() => ({}))) as {
+        error?: number;
+        message?: string;
       };
-      if (err?.response?.data?.error === 9) {
+      if (json.error === 9) {
         await this.handleInvalidSession(config, setConfig);
-      } else {
-        console.error('Failed to post song data to Last.fm:', error);
+      } else if (!response.ok || json.error) {
+        console.error(
+          'Failed to post song data to Last.fm:',
+          json.message ?? response.statusText,
+        );
       }
+    } catch (error: unknown) {
+      console.error('Failed to post song data to Last.fm:', error);
     }
   }
 }
@@ -210,10 +220,12 @@ const resolveTrackAndArtist = (
 };
 
 const createFormData = (parameters: LastFmSongData) => {
-  // Creates the body for in the post request
+  // Creates the body for the post request
   const formData = new URLSearchParams();
-  for (const key in parameters) {
-    formData.append(key, String(parameters[key as keyof LastFmSongData]));
+  for (const [key, value] of Object.entries(parameters)) {
+    if (value !== undefined) {
+      formData.append(key, String(value));
+    }
   }
 
   return formData;
@@ -226,12 +238,16 @@ const createQueryString = (
   // Creates a querystring
   const queryData = [];
   parameters.api_sig = apiSignature;
-  for (const key in parameters) {
-    queryData.push(
-      `${encodeURIComponent(key)}=${encodeURIComponent(
-        String(parameters[key]),
-      )}`,
-    );
+  for (const [key, value] of Object.entries(parameters)) {
+    if (
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'boolean'
+    ) {
+      queryData.push(
+        `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`,
+      );
+    }
   }
 
   return '?' + queryData.join('&');
@@ -242,12 +258,12 @@ const createApiSig = (parameters: LastFmSongData, secret: string) => {
   let sig = '';
 
   Object.entries(parameters)
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .forEach(([key, value]) => {
-      if (key === 'format') {
+      if (key === 'format' || value === undefined) {
         return;
       }
-      sig += key + value;
+      sig += key + String(value);
     });
 
   sig += secret;
@@ -310,17 +326,27 @@ const authenticate = async (
     browserWindow
       .loadURL(url)
       .then(() => {
-        browserWindow.show();
+        if (!browserWindow.isDestroyed()) {
+          browserWindow.show();
+        }
       })
       .catch((err: unknown) => {
         console.error('Failed to load Last.fm auth URL:', err);
+        if (!browserWindow.isDestroyed()) {
+          browserWindow.close();
+        }
+        resolve(false);
       });
 
     browserWindow.webContents.on('did-navigate', async (_, newUrl) => {
       try {
         const parsed = new URL(newUrl);
-        if (parsed.hostname.endsWith('last.fm')) {
-          if (parsed.pathname === '/api/auth') {
+        if (
+          parsed.hostname === 'last.fm' ||
+          parsed.hostname.endsWith('.last.fm')
+        ) {
+          const normalizedPath = parsed.pathname.replace(/\/+$/, '');
+          if (normalizedPath === '/api/auth') {
             const isApproveScreen =
               (await browserWindow.webContents.executeJavaScript(
                 "!!document.getElementsByName('confirm').length",
@@ -331,7 +357,7 @@ const authenticate = async (
               resolve(true);
               browserWindow.close();
             }
-          } else if (parsed.pathname === '/api/None') {
+          } else if (normalizedPath === '/api/None') {
             authResult = false;
             resolve(false);
             browserWindow.close();

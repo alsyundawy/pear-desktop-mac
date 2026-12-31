@@ -17,18 +17,23 @@ export default createPlugin({
   },
   renderer: {
     buttonContainer: document.createElement('div'),
+    disposeRender: null as (() => void) | null,
     start() {
       if (!this.buttonContainer) {
         this.buttonContainer = document.createElement('div');
       }
 
-      render(
+      this.disposeRender?.();
+      this.disposeRender = render(
         () => (
           <>
             <mdui-tooltip
               content={t('plugins.navigation.templates.back.title')}
             >
-              <mdui-button-icon onClick={() => history.back()}>
+              <mdui-button-icon
+                aria-label={t('plugins.navigation.templates.back.title')}
+                onClick={() => history.back()}
+              >
                 <LitElementWrapper
                   elementClass={IconChevronLeft}
                   props={{ style: { padding: '5px', scale: '1.5' } }}
@@ -38,7 +43,10 @@ export default createPlugin({
             <mdui-tooltip
               content={t('plugins.navigation.templates.forward.title')}
             >
-              <mdui-button-icon onClick={() => history.forward()}>
+              <mdui-button-icon
+                aria-label={t('plugins.navigation.templates.forward.title')}
+                onClick={() => history.forward()}
+              >
                 <LitElementWrapper
                   elementClass={IconChevronRight}
                   props={{ style: { padding: '5px', scale: '1.5' } }}
@@ -53,6 +61,8 @@ export default createPlugin({
       menu?.prepend(this.buttonContainer);
     },
     stop() {
+      this.disposeRender?.();
+      this.disposeRender = null;
       this.buttonContainer.remove();
     },
   },

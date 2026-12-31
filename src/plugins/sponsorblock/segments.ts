@@ -2,16 +2,18 @@
 import type { Segment } from './types';
 
 export const sortSegments = (segments: Segment[]) => {
-  segments.sort((segment1, segment2) =>
-    segment1[0] === segment2[0]
-      ? segment1[1] - segment2[1]
-      : segment1[0] - segment2[0],
-  );
+  const cloned: Segment[] = segments
+    .map(([start, end]) => [start, end] as Segment)
+    .sort((segment1, segment2) =>
+      segment1[0] === segment2[0]
+        ? segment1[1] - segment2[1]
+        : segment1[0] - segment2[0],
+    );
 
   const compiledSegments: Segment[] = [];
   let currentSegment: Segment | undefined;
 
-  for (const segment of segments) {
+  for (const segment of cloned) {
     if (!currentSegment) {
       currentSegment = segment;
       continue;

@@ -30,7 +30,7 @@ export type WindowControllerProps = {
 export const WindowController = (props: WindowControllerProps) => {
   return (
     <div class={containerStyle()}>
-      <IconButton onClick={props.onMinimize}>
+      <IconButton aria-label="Minimize window" onClick={props.onMinimize}>
         <svg
           fill="none"
           height={16}
@@ -44,7 +44,10 @@ export const WindowController = (props: WindowControllerProps) => {
           />
         </svg>
       </IconButton>
-      <IconButton onClick={props.onToggleMaximize}>
+      <IconButton
+        aria-label={props.isMaximize ? 'Restore window' : 'Maximize window'}
+        onClick={props.onToggleMaximize}
+      >
         <Show
           fallback={
             <svg
@@ -76,7 +79,7 @@ export const WindowController = (props: WindowControllerProps) => {
           </svg>
         </Show>
       </IconButton>
-      <IconButton onClick={props.onClose}>
+      <IconButton aria-label="Close window" onClick={props.onClose}>
         <svg
           fill="none"
           height={16}

@@ -21,7 +21,7 @@ export type VisualizerPluginConfig = {
     blendTimeInSeconds: number;
   };
   vudio: {
-    effect: string;
+    effect: 'waveform' | 'circlewave' | 'circlebar' | 'lighting';
     accuracy: number;
     lighting: {
       maxHeight: number;
@@ -63,75 +63,84 @@ type RenderProps = {
   observer: ResizeObserver | null;
 };
 
+const defaultProps: RenderProps = {
+  visualizerInstance: null,
+  audioContext: null,
+  audioSource: null,
+  observer: null,
+};
+
+const defaultConfig: VisualizerPluginConfig = {
+  enabled: false,
+  type: 'butterchurn',
+  // Config per visualizer
+  butterchurn: {
+    preset: 'martin [shadow harlequins shape code] - fata morgana',
+    blendTimeInSeconds: 2.7,
+  },
+  vudio: {
+    effect: 'lighting',
+    accuracy: 128,
+    lighting: {
+      maxHeight: 160,
+      maxSize: 12,
+      lineWidth: 1,
+      color: '#49f3f7',
+      shadowBlur: 2,
+      shadowColor: 'rgba(244,244,244,.5)',
+      fadeSide: true,
+      prettify: false,
+      horizontalAlign: 'center',
+      verticalAlign: 'middle',
+      dottify: true,
+    },
+  },
+  wave: {
+    animations: [
+      {
+        type: 'Cubes',
+        config: {
+          bottom: true,
+          count: 30,
+          cubeHeight: 5,
+          fillColor: { gradient: ['#FAD961', '#F76B1C'] },
+          lineColor: 'rgba(0,0,0,0)',
+          radius: 20,
+        },
+      },
+      {
+        type: 'Cubes',
+        config: {
+          top: true,
+          count: 12,
+          cubeHeight: 5,
+          fillColor: { gradient: ['#FAD961', '#F76B1C'] },
+          lineColor: 'rgba(0,0,0,0)',
+          radius: 10,
+        },
+      },
+      {
+        type: 'Circles',
+        config: {
+          lineColor: {
+            gradient: ['#FAD961', '#FAD961', '#F76B1C'],
+            rotate: 90,
+          },
+          lineWidth: 4,
+          diameter: 20,
+          count: 10,
+          frequencyBand: 'base',
+        },
+      },
+    ],
+  },
+};
+
 export default createPlugin({
   name: () => t('plugins.visualizer.name'),
   description: () => t('plugins.visualizer.description'),
   restartNeeded: false,
-  config: {
-    enabled: false,
-    type: 'butterchurn',
-    // Config per visualizer
-    butterchurn: {
-      preset: 'martin [shadow harlequins shape code] - fata morgana',
-      blendTimeInSeconds: 2.7,
-    },
-    vudio: {
-      effect: 'lighting',
-      accuracy: 128,
-      lighting: {
-        maxHeight: 160,
-        maxSize: 12,
-        lineWidth: 1,
-        color: '#49f3f7',
-        shadowBlur: 2,
-        shadowColor: 'rgba(244,244,244,.5)',
-        fadeSide: true,
-        prettify: false,
-        horizontalAlign: 'center',
-        verticalAlign: 'middle',
-        dottify: true,
-      },
-    },
-    wave: {
-      animations: [
-        {
-          type: 'Cubes',
-          config: {
-            bottom: true,
-            count: 30,
-            cubeHeight: 5,
-            fillColor: { gradient: ['#FAD961', '#F76B1C'] },
-            lineColor: 'rgba(0,0,0,0)',
-            radius: 20,
-          },
-        },
-        {
-          type: 'Cubes',
-          config: {
-            top: true,
-            count: 12,
-            cubeHeight: 5,
-            fillColor: { gradient: ['#FAD961', '#F76B1C'] },
-            lineColor: 'rgba(0,0,0,0)',
-            radius: 10,
-          },
-        },
-        {
-          type: 'Circles',
-          config: {
-            lineColor: {
-              gradient: ['#FAD961', '#FAD961', '#F76B1C'],
-              rotate: 90,
-            },
-            lineWidth: 4,
-            diameter: 20,
-            count: 10,
-            frequencyBand: 'base',
-          },
-        },
-      ],
-    },
-  } as VisualizerPluginConfig,
+  config: defaultConfig,
   stylesheets: [emptyStyle],
   menu: async ({ getConfig, setConfig }) => {
     const config = await getConfig();
@@ -153,19 +162,27 @@ export default createPlugin({
   },
 
   renderer: {
-    props: {
-      visualizerInstance: null,
-      audioContext: null,
-      audioSource: null,
-      observer: null,
-    } as RenderProps,
+    props: defaultProps,
+    audioCanPlayHandler: null as ((e: Event) => void) | null,
+    activeStream: null as MediaStream | null,
+    activeType: null as VisualizerPluginConfig['type'] | null,
 
     createVisualizer(
-      this: { props: RenderProps },
+      this: {
+        props: RenderProps;
+        activeStream: MediaStream | null;
+        activeType: VisualizerPluginConfig['type'] | null;
+      },
       config: VisualizerPluginConfig,
     ) {
       this.props.visualizerInstance?.destroy();
       this.props.visualizerInstance = null;
+      if (this.activeStream) {
+        for (const track of this.activeStream.getTracks()) {
+          track.stop();
+        }
+        this.activeStream = null;
+      }
 
       if (!this.props.audioContext || !this.props.audioSource) return;
       if (!config.enabled) return;
@@ -184,6 +201,11 @@ export default createPlugin({
       }
 
       let canvas = document.querySelector<HTMLCanvasElement>('#visualizer');
+      // A canvas cannot switch between 2D and WebGL context types, so recreate it on type change
+      if (canvas && this.activeType && this.activeType !== config.type) {
+        canvas.remove();
+        canvas = null;
+      }
       if (!canvas) {
         canvas = document.createElement('canvas');
         canvas.id = 'visualizer';
@@ -197,17 +219,22 @@ export default createPlugin({
       let visualizerType: {
         new (...args: ConstructorParameters<typeof vudio>): Visualizer;
       } = vudio;
+      let stream = null as unknown as MediaStream;
       if (config.type === 'wave') {
         visualizerType = wave;
       } else if (config.type === 'butterchurn') {
         visualizerType = butterchurn;
+      } else {
+        stream = video.captureStream();
+        this.activeStream = stream;
       }
+      this.activeType = config.type;
       this.props.visualizerInstance = new visualizerType(
         this.props.audioContext,
         this.props.audioSource,
         canvas,
         gainNode,
-        video.captureStream(),
+        stream,
         config,
       );
 
@@ -218,7 +245,9 @@ export default createPlugin({
           canvas.width = Math.ceil(parseFloat(width));
           canvas.height = Math.ceil(parseFloat(height));
         }
-        this.props.visualizerInstance?.resize(canvas.width, canvas.height);
+        if (canvas) {
+          this.props.visualizerInstance?.resize(canvas.width, canvas.height);
+        }
       };
       resizeVisualizer();
 
@@ -232,15 +261,42 @@ export default createPlugin({
     },
 
     onPlayerApiReady(_, { getConfig }) {
+      this.audioCanPlayHandler = async (event: Event) => {
+        const e = event as CustomEvent<{
+          audioContext: AudioContext;
+          audioSource: MediaElementAudioSourceNode;
+        }>;
+        this.props.audioContext = e.detail.audioContext;
+        this.props.audioSource = e.detail.audioSource;
+        this.createVisualizer(await getConfig());
+      };
       document.addEventListener(
         'peard:audio-can-play',
-        async (e) => {
-          this.props.audioContext = e.detail.audioContext;
-          this.props.audioSource = e.detail.audioSource;
-          this.createVisualizer(await getConfig());
-        },
+        this.audioCanPlayHandler,
         { passive: true },
       );
+    },
+
+    stop() {
+      if (this.audioCanPlayHandler) {
+        document.removeEventListener(
+          'peard:audio-can-play',
+          this.audioCanPlayHandler,
+        );
+        this.audioCanPlayHandler = null;
+      }
+      this.props.observer?.disconnect();
+      this.props.observer = null;
+      this.props.visualizerInstance?.destroy();
+      this.props.visualizerInstance = null;
+      if (this.activeStream) {
+        for (const track of this.activeStream.getTracks()) {
+          track.stop();
+        }
+        this.activeStream = null;
+      }
+      document.querySelector('#visualizer')?.remove();
+      this.activeType = null;
     },
   },
 });

@@ -15,12 +15,13 @@
   background: rgba(33, 33, 33, 0.4);
   border-radius: 30px;
   overflow: hidden;
-  width: 20rem;
+  width: min(20rem, calc(100% - 20px));
+  max-width: 100%;
   text-align: center;
-  font-size: 18px;
+  font-size: clamp(14px, 4vw, 18px);
   letter-spacing: 1px;
   color: #fff;
-  padding-right: 10rem;
+  padding-right: 50%;
   position: absolute;
 }
 
@@ -30,7 +31,7 @@
   top: 0;
   bottom: 0;
   right: 0;
-  width: 10rem;
+  width: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -50,6 +51,12 @@
   z-index: 2;
 }
 
+.video-toggle-custom-mode .video-switch-button-checkbox:focus-visible + .video-switch-button-label {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+  border-radius: 30px;
+}
+
 .video-toggle-custom-mode .video-switch-button-label-span {
   position: relative;
 }
@@ -57,8 +64,8 @@
 .video-toggle-custom-mode
   .video-switch-button-checkbox:checked
   + .video-switch-button-label:before {
-  transform: translateX(10rem);
-  transition: transform 300ms linear;
+  transform: translateX(100%);
+  transition: transform 300ms ease-out;
 }
 
 .video-toggle-custom-mode
@@ -83,7 +90,18 @@
   top: 0;
   border-radius: 30px;
   transform: translateX(0);
-  transition: transform 300ms;
+  transition: transform 300ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .video-toggle-custom-mode
+    .video-switch-button-checkbox
+    + .video-switch-button-label:before,
+  .video-toggle-custom-mode
+    .video-switch-button-checkbox:checked
+    + .video-switch-button-label:before {
+    transition: none;
+  }
 }
 
 /* disable the native toggler */

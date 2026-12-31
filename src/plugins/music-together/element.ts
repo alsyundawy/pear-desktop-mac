@@ -60,7 +60,10 @@ export const Popup = (props: PopupProps) => {
 
   document.body.append(popup);
 
-  return {
+  let activeCloseTimer: NodeJS.Timeout | undefined;
+  let activeCloseListener: ((event: MouseEvent) => void) | undefined;
+
+  const popupApi = {
     element: popup,
     container,
     items,
@@ -81,21 +84,42 @@ export const Popup = (props: PopupProps) => {
       if (props.popupAt?.includes('center')) left -= popup.clientWidth / 2;
       if (props.popupAt?.includes('middle')) top -= popup.clientHeight / 2;
 
+      const margin = 8;
+      const maxLeft = Math.max(
+        margin,
+        window.innerWidth - popup.clientWidth - margin,
+      );
+      const maxTop = Math.max(
+        margin,
+        window.innerHeight - popup.clientHeight - margin,
+      );
+      left = Math.min(maxLeft, Math.max(margin, left));
+      top = Math.min(maxTop, Math.max(margin, top));
+
       popup.style.setProperty('left', `${left}px`);
       popup.style.setProperty('top', `${top}px`);
       popup.style.setProperty('opacity', '1');
       popup.style.setProperty('pointer-events', 'unset');
 
-      setTimeout(() => {
+      if (activeCloseTimer) {
+        clearTimeout(activeCloseTimer);
+        activeCloseTimer = undefined;
+      }
+      if (activeCloseListener) {
+        document.removeEventListener('click', activeCloseListener);
+        activeCloseListener = undefined;
+      }
+      activeCloseTimer = setTimeout(() => {
+        activeCloseTimer = undefined;
         const onClose = (event: MouseEvent) => {
           const isPopupClick = event
             .composedPath()
             .some((element) => element === popup);
           if (!isPopupClick) {
-            this.dismiss();
-            document.removeEventListener('click', onClose);
+            popupApi.dismiss();
           }
         };
+        activeCloseListener = onClose;
         document.addEventListener('click', onClose);
       }, 16);
     },
@@ -109,10 +133,19 @@ export const Popup = (props: PopupProps) => {
     },
 
     dismiss() {
+      if (activeCloseTimer) {
+        clearTimeout(activeCloseTimer);
+        activeCloseTimer = undefined;
+      }
+      if (activeCloseListener) {
+        document.removeEventListener('click', activeCloseListener);
+        activeCloseListener = undefined;
+      }
       popup.style.setProperty('opacity', '0');
       popup.style.setProperty('pointer-events', 'none');
     },
   };
+  return popupApi;
 };
 
 type ItemRendererProps = {

@@ -71,6 +71,10 @@ export const forceUnloadRendererPlugin = async (id: string) => {
 };
 
 export const forceLoadRendererPlugin = async (id: string) => {
+  if (loadedPluginMap[id]) {
+    return;
+  }
+
   const plugin = (await rendererPlugins())[id];
   if (!plugin) return;
 
@@ -99,6 +103,15 @@ export const forceLoadRendererPlugin = async (id: string) => {
       document.adoptedStyleSheets = [
         ...document.adoptedStyleSheets,
         ...styleSheetList,
+      ];
+
+      const sheetSet = new Set(styleSheetList);
+      unregisterStyleMap[id] = [
+        () => {
+          document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
+            (sheet) => !sheetSet.has(sheet),
+          );
+        },
       ];
     }
 

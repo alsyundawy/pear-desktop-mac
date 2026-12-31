@@ -239,7 +239,6 @@ export const injectCpuTamerByAnimationFrame = ((__CONTEXT__) => {
           handler();
         } catch (e) {
           console.error(e);
-          throw e;
         }
       };
       const sFunc = (propFunc) => {
@@ -257,7 +256,9 @@ export const injectCpuTamerByAnimationFrame = ((__CONTEXT__) => {
 
       const dFunc = (propFunc) => {
         return (cid) => {
-          if (cid) inExec.delete(cid) || propFunc(cid);
+          if (!cid) return;
+          inExec.delete(cid);
+          propFunc(cid);
         };
       };
 

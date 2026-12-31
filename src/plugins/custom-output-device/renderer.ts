@@ -50,7 +50,17 @@ export const renderer = createRenderer<
 
   async onPlayerApiReady(_: MusicPlayer, context) {
     this.options = await context.getConfig();
-    await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: false,
+      });
+      for (const track of stream.getTracks()) {
+        track.stop();
+      }
+    } catch {
+      // Permission denied or unavailable; proceed with device enumeration
+    }
     navigator.mediaDevices.ondevicechange = async () =>
       await updateDeviceList(context);
 
@@ -58,7 +68,6 @@ export const renderer = createRenderer<
       'peard:audio-can-play',
       this.audioCanPlayHandler,
       {
-        once: true,
         passive: true,
       },
     );
@@ -71,6 +80,7 @@ export const renderer = createRenderer<
       this.audioCanPlayHandler,
     );
     navigator.mediaDevices.ondevicechange = null;
+    this.audioContext = undefined;
   },
 
   async onConfigChange(config) {

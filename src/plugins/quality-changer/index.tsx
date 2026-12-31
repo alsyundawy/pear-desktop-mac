@@ -20,11 +20,18 @@ export default createPlugin({
   backend({ ipc, window }) {
     ipc.handle(
       'peard:quality-changer',
-      async (qualityLabels: string[], currentIndex: number) =>
-        await dialog.showMessageBox(window, {
+      async (qualityLabels: string[], currentIndex: number) => {
+        if (!Array.isArray(qualityLabels) || qualityLabels.length === 0) {
+          return { response: -1 };
+        }
+        const safeDefault =
+          currentIndex >= 0 && currentIndex < qualityLabels.length
+            ? currentIndex
+            : 0;
+        return await dialog.showMessageBox(window, {
           type: 'question',
           buttons: qualityLabels,
-          defaultId: currentIndex,
+          defaultId: safeDefault,
           title: t(
             'plugins.quality-changer.backend.dialog.quality-changer.title',
           ),
@@ -34,33 +41,37 @@ export default createPlugin({
           detail: t(
             'plugins.quality-changer.backend.dialog.quality-changer.detail',
             {
-              quality: qualityLabels[currentIndex],
+              quality: qualityLabels[safeDefault],
             },
           ),
           cancelId: -1,
-        }),
+        });
+      },
     );
   },
 
   renderer: {
     qualitySettingsButtonContainer: document.createElement('div'),
+    disposeRender: null as (() => void) | null,
     onPlayerApiReady(api: MusicPlayer, context) {
       const chooseQuality = async (e: MouseEvent) => {
         e.stopPropagation();
 
         const qualityLevels = api.getAvailableQualityLevels();
+        const qualityLabels = api.getAvailableQualityLabels();
+        if (qualityLevels.length === 0 || qualityLabels.length === 0) return;
 
         const currentIndex = qualityLevels.indexOf(api.getPlaybackQuality());
 
         const quality = (await context.ipc.invoke(
           'peard:quality-changer',
-          api.getAvailableQualityLabels(),
+          qualityLabels,
           currentIndex,
         )) as {
           response: number;
         };
 
-        if (quality.response === -1) {
+        if (quality.response === -1 || !qualityLevels[quality.response]) {
           return;
         }
 
@@ -69,7 +80,8 @@ export default createPlugin({
         api.setPlaybackQuality(newQuality);
       };
 
-      render(
+      this.disposeRender?.();
+      this.disposeRender = render(
         () => (
           <QualitySettingButton
             label={t(
@@ -90,9 +102,9 @@ export default createPlugin({
       setup();
     },
     stop() {
-      document
-        .querySelector('.top-row-buttons.ytmusic-player')
-        ?.removeChild(this.qualitySettingsButtonContainer);
+      this.disposeRender?.();
+      this.disposeRender = null;
+      this.qualitySettingsButtonContainer.remove();
     },
   },
 });

@@ -1,13 +1,7 @@
 import { type BrowserWindow, ipcMain } from 'electron';
 
 import MprisPlayer, {
-  LOOP_STATUS_NONE,
-  LOOP_STATUS_PLAYLIST,
-  LOOP_STATUS_TRACK,
   type LoopStatus,
-  PLAYBACK_STATUS_PAUSED,
-  PLAYBACK_STATUS_PLAYING,
-  PLAYBACK_STATUS_STOPPED,
   type PlayBackStatus,
   type PlayerOptions,
   type Position,
@@ -27,6 +21,13 @@ import { APPLICATION_NAME } from '@/i18n';
 
 import type { RepeatMode, VolumeState } from '@/types/datahost-get-state';
 import type { QueueResponse } from '@/types/music-player-desktop-internal';
+
+const PLAYBACK_STATUS_PLAYING: PlayBackStatus = 'Playing';
+const PLAYBACK_STATUS_PAUSED: PlayBackStatus = 'Paused';
+const PLAYBACK_STATUS_STOPPED: PlayBackStatus = 'Stopped';
+const LOOP_STATUS_NONE: LoopStatus = 'None';
+const LOOP_STATUS_TRACK: LoopStatus = 'Track';
+const LOOP_STATUS_PLAYLIST: LoopStatus = 'Playlist';
 
 class YTPlayer extends MprisPlayer {
   /**
@@ -193,7 +194,9 @@ export function registerMPRIS(win: BrowserWindow) {
     ipcMain.on(
       'peard:fullscreen-changed-supported',
       (_event, isFullscreenSupported: boolean) => {
-        player.canUsePlayerControls = isFullscreenSupported;
+        if (!isFullscreenSupported) {
+          player.fullscreen = undefined;
+        }
       },
     );
     ipcMain.on('peard:autoplay-changed', () => {
@@ -201,18 +204,17 @@ export function registerMPRIS(win: BrowserWindow) {
     });
 
     ipcMain.on('peard:get-queue-response', (_event, queue: QueueResponse) => {
-      if (!queue) {
+      if (!queue?.items) {
         return;
       }
 
-      const currentPosition =
-        queue.items?.findIndex(
-          (it) =>
-            it?.playlistPanelVideoRenderer?.selected ||
-            it?.playlistPanelVideoWrapperRenderer?.primaryRenderer
-              ?.playlistPanelVideoRenderer?.selected,
-        ) ?? 0;
-      player.canGoPrevious = currentPosition !== 0;
+      const currentPosition = queue.items.findIndex(
+        (it) =>
+          it?.playlistPanelVideoRenderer?.selected ||
+          it?.playlistPanelVideoWrapperRenderer?.primaryRenderer
+            ?.playlistPanelVideoRenderer?.selected,
+      );
+      player.canGoPrevious = currentPosition > 0;
 
       let hasNext: boolean;
       if (queue.autoPlaying) {
@@ -220,8 +222,8 @@ export function registerMPRIS(win: BrowserWindow) {
       } else if (player.loopStatus === LOOP_STATUS_PLAYLIST) {
         hasNext = true;
       } else {
-        // Example: currentPosition = 0, queue.items.length = 29 -> hasNext = true
-        hasNext = !!(currentPosition - (queue?.items?.length ?? 0 - 1));
+        hasNext =
+          currentPosition >= 0 && currentPosition < queue.items.length - 1;
       }
 
       player.canGoNext = hasNext;
@@ -311,12 +313,19 @@ export function registerMPRIS(win: BrowserWindow) {
         return;
       }
 
-      const allowedSchemes = new Set(['https:', 'http:']);
-      if (!allowedSchemes.has(parsedUri.protocol)) {
+      const allowedHosts = new Set([
+        'music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com',
+        'www.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com',
+        '\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com',
+      ]);
+      if (
+        parsedUri.protocol !== 'https:' ||
+        !allowedHosts.has(parsedUri.hostname)
+      ) {
         console.warn(
           LoggerPrefix,
-          'MPRIS open: blocked non-http(s) URI scheme:',
-          parsedUri.protocol,
+          'MPRIS open: blocked disallowed URI:',
+          parsedUri.origin,
         );
         return;
       }
@@ -347,11 +356,12 @@ export function registerMPRIS(win: BrowserWindow) {
     });
 
     player.on('volume', async (newVolume: number) => {
+      const clampedVolume = Math.min(1, Math.max(0, newVolume));
       if (await config.plugins.isEnabled('precise-volume')) {
         // With precise volume we can set the volume to the exact value.
-        win.webContents.send('setVolume', Math.trunc(newVolume * 100));
+        win.webContents.send('setVolume', Math.trunc(clampedVolume * 100));
       } else {
-        setVolume(newVolume * 100);
+        setVolume(clampedVolume * 100);
       }
     });
 

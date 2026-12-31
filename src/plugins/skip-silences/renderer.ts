@@ -8,11 +8,39 @@ let hasAudioStarted = false;
 
 const smoothing = 0.1;
 const threshold = -100; // DB (-100 = absolute silence, 0 = loudest)
-const interval = 2; // Ms
-const history = 10;
-const speakingHistory = Array.from({ length: history }).fill(0) as number[];
+const POLL_INTERVAL_MS = 50;
+const historyLength = 10;
+const speakingHistory = Array.from({ length: historyLength }).fill(
+  0,
+) as number[];
 
+let activeTimer: NodeJS.Timeout | undefined;
+let activeAnalyser: AnalyserNode | undefined;
+let activeSource: AudioNode | undefined;
+let activeVideo: HTMLVideoElement | null = null;
 let playOrSeekHandler: (() => void) | undefined;
+
+const cleanupActiveInstance = () => {
+  if (activeTimer) {
+    clearTimeout(activeTimer);
+    activeTimer = undefined;
+  }
+  if (activeSource && activeAnalyser) {
+    try {
+      activeSource.disconnect(activeAnalyser);
+    } catch {
+      // Already disconnected
+    }
+  }
+  if (activeVideo && playOrSeekHandler) {
+    activeVideo.removeEventListener('play', playOrSeekHandler);
+    activeVideo.removeEventListener('seeked', playOrSeekHandler);
+  }
+  activeAnalyser = undefined;
+  activeSource = undefined;
+  activeVideo = null;
+  playOrSeekHandler = undefined;
+};
 
 const getMaxVolume = (
   analyser: AnalyserNode,
@@ -31,12 +59,12 @@ const getMaxVolume = (
 };
 
 const audioCanPlayListener = (e: CustomEvent<Compressor>) => {
+  cleanupActiveInstance();
+
   const video = document.querySelector('video');
   const { audioContext } = e.detail;
   const sourceNode = e.detail.audioSource;
 
-  // Use an audio analyser similar to Hark
-  // https://github.com/otalk/hark/blob/master/hark.bundle.js
   const analyser = audioContext.createAnalyser();
   analyser.fftSize = 512;
   analyser.smoothingTimeConstant = smoothing;
@@ -44,55 +72,10 @@ const audioCanPlayListener = (e: CustomEvent<Compressor>) => {
 
   sourceNode.connect(analyser);
 
-  const looper = () => {
-    setTimeout(() => {
-      const currentVolume = getMaxVolume(analyser, fftBins);
-
-      let history = 0;
-      if (currentVolume > threshold && isSilent) {
-        // Trigger quickly, short history
-        for (
-          let i = speakingHistory.length - 3;
-          i < speakingHistory.length;
-          i++
-        ) {
-          history += speakingHistory[i];
-        }
-
-        if (history >= 2) {
-          // Not silent
-          isSilent = false;
-          hasAudioStarted = true;
-        }
-      } else if (currentVolume < threshold && !isSilent) {
-        for (const element of speakingHistory) {
-          history += element;
-        }
-
-        if (
-          history == 0 && // Silent
-          !(
-            video &&
-            (video.paused ||
-              video.seeking ||
-              video.ended ||
-              video.muted ||
-              video.volume === 0)
-          )
-        ) {
-          isSilent = true;
-          skipSilence();
-        }
-      }
-
-      speakingHistory.shift();
-      speakingHistory.push(Number(currentVolume > threshold));
-
-      looper();
-    }, interval);
-  };
-
-  looper();
+  activeAnalyser = analyser;
+  activeSource = sourceNode;
+  activeVideo = video;
+  speakingHistory.fill(0);
 
   const skipSilence = () => {
     if (config.onlySkipBeginning && hasAudioStarted) {
@@ -103,6 +86,54 @@ const audioCanPlayListener = (e: CustomEvent<Compressor>) => {
       video.currentTime += 0.2; // In s
     }
   };
+
+  const looper = () => {
+    activeTimer = setTimeout(() => {
+      if (activeAnalyser !== analyser) return;
+
+      if (!video || video.paused || video.ended) {
+        looper();
+        return;
+      }
+
+      const currentVolume = getMaxVolume(analyser, fftBins);
+
+      let history = 0;
+      if (currentVolume > threshold && isSilent) {
+        for (
+          let i = speakingHistory.length - 3;
+          i < speakingHistory.length;
+          i++
+        ) {
+          history += speakingHistory[i];
+        }
+
+        if (history >= 2) {
+          isSilent = false;
+          hasAudioStarted = true;
+        }
+      } else if (currentVolume < threshold && !isSilent) {
+        for (const element of speakingHistory) {
+          history += element;
+        }
+
+        if (
+          history === 0 &&
+          !(video.seeking || video.muted || video.volume === 0)
+        ) {
+          isSilent = true;
+          skipSilence();
+        }
+      }
+
+      speakingHistory.shift();
+      speakingHistory.push(Number(currentVolume > threshold));
+
+      looper();
+    }, POLL_INTERVAL_MS);
+  };
+
+  looper();
 
   playOrSeekHandler = () => {
     hasAudioStarted = false;
@@ -125,10 +156,5 @@ export const onRendererLoad = async ({
 
 export const onRendererUnload = () => {
   document.removeEventListener('peard:audio-can-play', audioCanPlayListener);
-
-  if (playOrSeekHandler) {
-    const video = document.querySelector('video');
-    video?.removeEventListener('play', playOrSeekHandler);
-    video?.removeEventListener('seeked', playOrSeekHandler);
-  }
+  cleanupActiveInstance();
 };

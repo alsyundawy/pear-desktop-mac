@@ -226,7 +226,9 @@ export class DiscordService {
       this.timerManager.clear(TimerKey.DiscordConnectRetry);
       return;
     }
-    this.connectWithRetry();
+    void this.connectWithRetry().catch(() => {
+      // Retry cancelled or auto-reconnect disabled
+    });
   };
 
   /**
@@ -258,8 +260,15 @@ export class DiscordService {
         // so we destroy and recreate the RPC client before reconnecting.
         this.initializeRpc();
         this.connectRecursive();
-      } else if (showErrorDialog && this.mainWindow) {
-        // connection failed
+      } else if (
+        showErrorDialog &&
+        this.mainWindow &&
+        !this.mainWindow.isDestroyed()
+      ) {
+        console.error(
+          LoggerPrefix,
+          'Discord RPC connection failed (ensure Discord desktop client is running).',
+        );
       }
     });
   }
@@ -362,7 +371,15 @@ export class DiscordService {
               songInfoSnapshot,
               this.config,
             );
-            this.rpc.user?.setActivity(activityInfo);
+            this.rpc.user
+              ?.setActivity(activityInfo)
+              .catch((err) =>
+                console.error(
+                  LoggerPrefix,
+                  'Failed to set delayed activity:',
+                  err,
+                ),
+              );
             this.lastProgressUpdate = Date.now();
             this.lastSongInfo.elapsedSeconds =
               songInfoSnapshot.elapsedSeconds ?? 0;
@@ -380,7 +397,11 @@ export class DiscordService {
    */
   clearActivity(): void {
     if (this.rpc.isConnected && this.ready) {
-      this.rpc.user?.clearActivity();
+      this.rpc.user
+        ?.clearActivity()
+        .catch((err) =>
+          console.error(LoggerPrefix, 'Failed to clear activity:', err),
+        );
     }
     this.lastProgressUpdate = 0;
     this.lastSongInfo = undefined;

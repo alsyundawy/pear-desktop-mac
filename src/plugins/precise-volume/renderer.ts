@@ -90,7 +90,7 @@ export const onPlayerApiReady = async (
     } else {
       const position = 'top: 10px; left: 10px;';
       const mainStyle =
-        'font-size: xxx-large; webkit-text-stroke: 1px black; font-weight: 600;';
+        'font-size: xxx-large; -webkit-text-stroke: 1px black; font-weight: 600;';
 
       $('#song-video')?.insertAdjacentHTML(
         'afterend',
@@ -252,7 +252,12 @@ export const onPlayerApiReady = async (
   function setupLocalArrowShortcuts() {
     if (options.arrowsShortcut) {
       window.addEventListener('keydown', (event) => {
+        const active = document.activeElement;
         if (
+          active instanceof HTMLInputElement ||
+          active instanceof HTMLTextAreaElement ||
+          active instanceof HTMLSelectElement ||
+          (active instanceof HTMLElement && active.isContentEditable) ||
           $<HTMLElement & { opened: boolean }>('ytmusic-search-box')?.opened
         ) {
           return;

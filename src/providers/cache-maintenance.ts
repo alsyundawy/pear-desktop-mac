@@ -19,7 +19,11 @@ export const clearStaleCodeCaches = async () => {
     if (fs.readFileSync(markerPath(), 'utf8') === version) return;
   } catch {
     // First launch after install: no stale caches to drop.
-    fs.writeFileSync(markerPath(), version);
+    try {
+      fs.writeFileSync(markerPath(), version);
+    } catch (error) {
+      console.error(LoggerPrefix, 'Failed to write cache marker:', error);
+    }
     return;
   }
 
@@ -29,5 +33,9 @@ export const clearStaleCodeCaches = async () => {
     console.error(LoggerPrefix, 'Failed to clear stale code caches:', error);
   }
 
-  fs.writeFileSync(markerPath(), version);
+  try {
+    fs.writeFileSync(markerPath(), version);
+  } catch (error) {
+    console.error(LoggerPrefix, 'Failed to update cache marker:', error);
+  }
 };

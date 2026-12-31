@@ -17,7 +17,7 @@ export default createPlugin({
   addedVersion: '3.11.9',
   config: {
     enabled: false,
-  } as PreferSongPluginConfig,
+  },
   preload: {
     async start() {
       await webFrame.executeJavaScript(

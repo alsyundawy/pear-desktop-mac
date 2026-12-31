@@ -17,3 +17,9 @@ node_modules
 .DS_Store
 test-results/
 .kilo/
+
+.env
+.env.vm
+.env.local
+.env.*.local
+!.env.example

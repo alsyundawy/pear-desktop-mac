@@ -30,18 +30,18 @@ export function setOptions<T>(
   options: T,
   exclude: string[] = ['enabled'],
 ) {
-  const plugins = store.get('plugins') as Record<string, T>;
-  // HACK: This is a workaround for preventing changed options from being overwritten
+  const plugins = (store.get('plugins') as Record<string, T> | undefined) ?? {};
+  const nextOptions = { ...options };
   exclude.forEach((key) => {
-    if (Object.prototype.hasOwnProperty.call(options, key)) {
-      delete options[key as keyof T];
+    if (Object.prototype.hasOwnProperty.call(nextOptions, key)) {
+      delete nextOptions[key as keyof T];
     }
   });
   store.set('plugins', {
     ...plugins,
     [plugin]: {
       ...plugins[plugin],
-      ...options,
+      ...nextOptions,
     },
   });
 }

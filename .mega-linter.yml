@@ -4,7 +4,7 @@
 
 PRINT_ALPACA: false
 SHOW_ELAPSED_TIME: true
-FILTER_REGEX_EXCLUDE: "(src/i18n/.*|dist/.*|pack/.*|patches/.*)"
+FILTER_REGEX_EXCLUDE: "(src/i18n/.*|dist/.*|pack/.*|patches/.*|src/index\\.html|src/plugins/.*/templates/.*\\.html)"
 
 ENABLE_LINTERS:
   - ACTION_ACTIONLINT

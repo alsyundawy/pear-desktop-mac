@@ -67,8 +67,12 @@ export const registerMcp = (
     const transport = new WebStandardStreamableHTTPServerTransport({
       enableJsonResponse: true,
     });
-    await server.connect(transport);
-
-    return transport.handleRequest(c.req.raw);
+    try {
+      await server.connect(transport);
+      return await transport.handleRequest(c.req.raw);
+    } finally {
+      await transport.close().catch(() => {});
+      await server.close().catch(() => {});
+    }
   });
 };

@@ -266,6 +266,28 @@ export const TitleBar = (props: TitleBarProps) => {
     setMouseY(e.clientY);
   };
 
+  const handleBodyClick = (e: MouseEvent) => {
+    if (
+      e.target instanceof HTMLElement &&
+      !(
+        e.target.closest('nav[data-ytmd-main-panel]') ||
+        e.target.closest('ul[data-ytmd-sub-panel]')
+      )
+    ) {
+      setOpenTarget(null);
+    }
+  };
+
+  let ytmusicAppLayout: HTMLElement | null = null;
+  const handleLayoutScroll = () => {
+    if (!ytmusicAppLayout) return;
+    if (ytmusicAppLayout.scrollTop > 20) {
+      ytmusicAppLayout.classList.add('content-scrolled');
+    } else {
+      ytmusicAppLayout.classList.remove('content-scrolled');
+    }
+  };
+
   onMount(() => {
     props.ipc.on('close-all-in-app-menu-panel', async () => {
       setIgnoreTransition(true);
@@ -288,29 +310,12 @@ export const TitleBar = (props: TitleBarProps) => {
     props.ipc.on('window-unmaximize', refetchMaximize);
 
     // close menu when the outside of the panel or sub-panel is clicked
-    document.body.addEventListener('click', (e) => {
-      if (
-        e.target instanceof HTMLElement &&
-        !(
-          e.target.closest('nav[data-ytmd-main-panel]') ||
-          e.target.closest('ul[data-ytmd-sub-panel]')
-        )
-      ) {
-        setOpenTarget(null);
-      }
-    });
+    document.body.addEventListener('click', handleBodyClick);
 
     // tracking mouse position
     window.addEventListener('mousemove', listener);
-    const ytmusicAppLayout = document.querySelector<HTMLElement>('#layout');
-    ytmusicAppLayout?.addEventListener('scroll', () => {
-      const scrollValue = ytmusicAppLayout.scrollTop;
-      if (scrollValue > 20) {
-        ytmusicAppLayout.classList.add('content-scrolled');
-      } else {
-        ytmusicAppLayout.classList.remove('content-scrolled');
-      }
-    });
+    ytmusicAppLayout = document.querySelector<HTMLElement>('#layout');
+    ytmusicAppLayout?.addEventListener('scroll', handleLayoutScroll);
   });
 
   createEffect(() => {
@@ -320,7 +325,9 @@ export const TitleBar = (props: TitleBarProps) => {
   });
 
   onCleanup(() => {
+    document.body.removeEventListener('click', handleBodyClick);
     window.removeEventListener('mousemove', listener);
+    ytmusicAppLayout?.removeEventListener('scroll', handleLayoutScroll);
   });
 
   return (
@@ -332,6 +339,7 @@ export const TitleBar = (props: TitleBarProps) => {
       id={'ytmd-title-bar-main-panel'}
     >
       <IconButton
+        aria-label="Toggle menu bar"
         onClick={() => setCollapsed(!collapsed())}
         style={{
           'border-top-left-radius': '4px',

@@ -176,4 +176,4 @@ export const isSettingsGroups = (
 
 /** Normalize a schema to a list of groups. */
 export const toSettingsGroups = (schema: SettingsSchema): SettingsGroup[] =>
-  isSettingsGroups(schema) ? schema : [{ fields: schema as SettingField[] }];
+  isSettingsGroups(schema) ? schema : [{ fields: schema }];

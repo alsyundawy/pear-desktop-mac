@@ -12,7 +12,7 @@ export const AddSongToQueueSchema = z.object({
     .default('INSERT_AT_END'),
 });
 export const MoveSongInQueueSchema = z.object({
-  toIndex: z.number(),
+  toIndex: z.number().int().nonnegative(),
 });
 export const SetQueueIndexSchema = z.object({
   index: z.number().int().nonnegative(),

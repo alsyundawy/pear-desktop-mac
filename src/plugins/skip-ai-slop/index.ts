@@ -143,7 +143,7 @@ const has = (o: Record<string, BlacklistEntry>, k: string) =>
  */
 const slim = (d: Blacklist): Blacklist => {
   const keysOnly = (o: Record<string, BlacklistEntry>) =>
-    Object.fromEntries(Object.keys(o).map((k) => [k, {} as BlacklistEntry]));
+    Object.fromEntries(Object.keys(o).map((k) => [k, {}]));
   return {
     version: d.version,
     updated_at: d.updated_at,
@@ -966,13 +966,9 @@ const drainFeedbackQueue = async (): Promise<void> => {
   const nm = document.querySelector<AppEl>('ytmusic-app')?.networkManager;
   if (!nm?.fetch) return;
   try {
-    await (originalFetch ?? nm.fetch).call(
-      nm,
-      '/feedback?prettyPrint=false',
-      {
-        feedbackTokens: [next.token],
-      },
-    );
+    await (originalFetch ?? nm.fetch).call(nm, '/feedback?prettyPrint=false', {
+      feedbackTokens: [next.token],
+    });
     feedbackDone.add(next.key);
     saveFeedbackDone();
     // the key falls back to a videoId/token when a card has no channel; only

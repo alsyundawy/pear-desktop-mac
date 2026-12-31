@@ -4,7 +4,14 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { createMcpTools, type Operations, type Outcome } from '@/plugins/api-server/backend/mcp-tools';
+import {
+  createDefaultOperations,
+  createMcpTools,
+  type Operations,
+  type Outcome,
+  type SongController,
+} from '@/plugins/api-server/backend/mcp-tools';
+import type { SongInfo } from '@/providers/song-info';
 
 const createFakeOperations = () => {
   const calls: { name: string; args: unknown[] }[] = [];
@@ -125,4 +132,122 @@ test('a successful command answers "Success"', async () => {
   expect(await run({ videoId: 'abc' })).toEqual({
     content: [{ type: 'text', text: 'Success' }],
   });
+});
+
+test('createDefaultOperations wires real playback, position, seek, repeat, mute, config, and validation', async () => {
+  const calls: { name: string; args: unknown[] }[] = [];
+  const controller: SongController = {
+    previous: () => calls.push({ name: 'previous', args: [] }),
+    next: () => calls.push({ name: 'next', args: [] }),
+    play: () => calls.push({ name: 'play', args: [] }),
+    pause: () => calls.push({ name: 'pause', args: [] }),
+    playPause: () => calls.push({ name: 'playPause', args: [] }),
+    like: () => calls.push({ name: 'like', args: [] }),
+    dislike: () => calls.push({ name: 'dislike', args: [] }),
+    seekTo: (s) => calls.push({ name: 'seekTo', args: [s] }),
+    goBack: (s) => calls.push({ name: 'goBack', args: [s] }),
+    goForward: (s) => calls.push({ name: 'goForward', args: [s] }),
+    setVolume: (v) => calls.push({ name: 'setVolume', args: [v] }),
+    switchRepeat: (n) => calls.push({ name: 'switchRepeat', args: [n] }),
+    shuffle: () => calls.push({ name: 'shuffle', args: [] }),
+    muteUnmute: () => calls.push({ name: 'muteUnmute', args: [] }),
+    addSongToQueue: (id, pos) =>
+      calls.push({ name: 'addSongToQueue', args: [id, pos] }),
+    moveSongInQueue: (from, to) =>
+      calls.push({ name: 'moveSongInQueue', args: [from, to] }),
+    removeSongFromQueue: (i) =>
+      calls.push({ name: 'removeSongFromQueue', args: [i] }),
+    setQueueIndex: (i) => calls.push({ name: 'setQueueIndex', args: [i] }),
+    clearQueue: () => calls.push({ name: 'clearQueue', args: [] }),
+  };
+
+  let patched: Record<string, unknown> | undefined;
+  let speed = 1;
+  const song: SongInfo = {
+    title: 'Track',
+    artist: 'Artist',
+    views: 100,
+    songDuration: 200,
+    elapsedSeconds: 50,
+    isPaused: false,
+    videoId: 'dQw4w9WgXcQ',
+    mediaType: 'AUDIO' as SongInfo['mediaType'],
+  };
+
+  const ops = createDefaultOperations(
+    controller,
+    () => ({
+      options: { tray: true },
+      plugins: {
+        'api-server': { enabled: true, secret: 'top-secret-value' },
+        'downloader': { enabled: false },
+        'synced-lyrics': { enabled: false },
+      },
+    }),
+    () => song,
+    () => 'NONE',
+    () => ({ state: 60, isMuted: false }),
+    {
+      getPlaybackSpeed: () => speed,
+      setPlaybackSpeed: (s) => {
+        speed = s;
+      },
+      getShuffleState: () => false,
+      patchConfig: (p) => {
+        patched = p;
+      },
+    },
+  );
+
+  // Real playback position fraction
+  expect(await ops.playbackPosition(true)).toEqual({
+    ok: true,
+    value: { position: 50, duration: 200, percentage: 0.25 },
+  });
+
+  // Negative seekBy delegates to goBack
+  ops.seekBy(-15);
+  expect(calls.at(-1)).toEqual({ name: 'goBack', args: [15] });
+
+  // Repeat transition NONE -> ONE requires 2 clicks
+  ops.setRepeat('ONE');
+  expect(calls.at(-1)).toEqual({ name: 'switchRepeat', args: [2] });
+
+  // Mute already false -> no-op; mute true -> toggles once
+  ops.setMute(false);
+  expect(calls.filter((c) => c.name === 'muteUnmute').length).toBe(0);
+  ops.setMute(true);
+  expect(calls.filter((c) => c.name === 'muteUnmute').length).toBe(1);
+
+  // Speed clamped
+  ops.setPlaybackSpeed(5);
+  expect(ops.playbackSpeed()).toBe(2);
+
+  // Disabled plugins fail honestly with 404
+  expect(await ops.downloadVideo()).toEqual({
+    ok: false,
+    status: 404,
+    error: 'The downloader plugin is disabled.',
+  });
+  expect(await ops.lyrics()).toEqual({
+    ok: false,
+    status: 404,
+    error: 'The synced-lyrics plugin is disabled.',
+  });
+
+  // Invalid videoId rejected
+  expect(() => ops.playVideo('bad')).toThrow('Invalid YouTube video ID.');
+
+  // Secret redaction in getConfig
+  const cfg = ops.getConfig() as {
+    plugins: { 'api-server': { secret: string } };
+  };
+  expect(cfg.plugins['api-server'].secret).toBe('[REDACTED]');
+
+  // Prototype-pollution and auth secret mutation blocked
+  const maliciousPatch = JSON.parse(
+    '{"__proto__":{"polluted":true},"options":{"tray":false},"plugins":{"api-server":{"secret":"hacked"}}}',
+  ) as Record<string, unknown>;
+  ops.patchConfig(maliciousPatch);
+  expect(patched).toEqual({ options: { tray: false }, plugins: { 'api-server': {} } });
 });

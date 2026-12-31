@@ -43,19 +43,15 @@ export interface ScrobblerPluginConfig {
       /**
        * Root of the Last.fm API
        *
-       * @default 'http://ws.audioscrobbler.com/2.0/'
+       * @default 'https://ws.audioscrobbler.com/2.0/'
        */
       apiRoot: string;
       /**
-       * Last.fm api key registered by @semvis123
-       *
-       * @default '04d76faaac8726e60988e14c105d421a'
+       * Last.fm desktop client API key registered by @semvis123 (redacted in docs)
        */
       apiKey: string;
       /**
-       * Last.fm api secret registered by @semvis123
-       *
-       * @default 'a5d2a36fdf64819290f6982481eaffa2'
+       * Last.fm desktop client API secret registered by @semvis123 (redacted in docs)
        */
       secret: string;
     };

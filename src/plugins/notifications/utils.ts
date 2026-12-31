@@ -83,7 +83,8 @@ export const snakeToCamel = (string_: string) =>
   );
 
 export const secondsToMinutes = (seconds: number) => {
-  const minutes = Math.floor(seconds / 60);
-  const secondsLeft = seconds % 60;
+  const whole = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+  const minutes = Math.floor(whole / 60);
+  const secondsLeft = whole % 60;
   return `${minutes}:${secondsLeft < 10 ? '0' : ''}${secondsLeft}`;
 };

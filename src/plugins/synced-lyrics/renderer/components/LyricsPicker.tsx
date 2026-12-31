@@ -201,7 +201,7 @@ export const LyricsPicker = (props: {
   return (
     <div class="lyrics-picker" ref={props.setStickRef}>
       <div class="lyrics-picker-left">
-        <mdui-button-icon>
+        <mdui-button-icon aria-label="Previous lyrics provider">
           <LitElementWrapper
             elementClass={IconChevronLeft}
             props={{
@@ -269,7 +269,11 @@ export const LyricsPicker = (props: {
                     class="description ytmusic-description-shelf-renderer"
                     text={{ runs: [{ text: provider() }] }}
                   />
-                  <mdui-button-icon onClick={toggleStar} tabindex={-1}>
+                  <mdui-button-icon
+                    aria-label={`Pin ${provider()}`}
+                    aria-pressed={starredProvider() === provider()}
+                    onClick={toggleStar}
+                  >
                     <Show
                       fallback={
                         <LitElementWrapper elementClass={IconStarBorder} />
@@ -296,7 +300,10 @@ export const LyricsPicker = (props: {
                     setLyricsStore('provider', providerNames[idx()])
                   }
                   style={{
-                    background: idx() === providerIdx() ? 'white' : 'black',
+                    background:
+                      idx() === providerIdx()
+                        ? 'rgba(255, 255, 255, 0.95)'
+                        : 'rgba(255, 255, 255, 0.25)',
                   }}
                   type="button"
                 />
@@ -306,8 +313,8 @@ export const LyricsPicker = (props: {
         </ul>
       </div>
 
-      <div class="lyrics-picker-left">
-        <mdui-button-icon>
+      <div class="lyrics-picker-right">
+        <mdui-button-icon aria-label="Next lyrics provider">
           <LitElementWrapper
             elementClass={IconChevronRight}
             props={{

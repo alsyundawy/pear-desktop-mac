@@ -3,4 +3,13 @@
   left: 50%;
   transform: translateX(-50%);
   align-self: center;
+  pointer-events: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .clock {
+    display: none;
+  }
 }

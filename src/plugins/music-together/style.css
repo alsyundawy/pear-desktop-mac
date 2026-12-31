@@ -48,7 +48,9 @@
   translate: 50%;
   pointer-events: none;
 
-  transition: all 0.225s ease-out;
+  transition:
+    opacity 0.225s ease-out,
+    translate 0.225s ease-out;
 
   &.open {
     position: unset;
@@ -56,9 +58,6 @@
     translate: 0;
     pointer-events: all;
   }
-}
-
-.music-together-spinner {
 }
 
 .music-together-popup {
@@ -119,6 +118,8 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
 
   overflow: hidden;
   white-space: nowrap;
@@ -161,6 +162,7 @@
   margin-left: 8px;
 }
 
-ytmusic-player-queue-item:hover .music-together-name {
+ytmusic-player-queue-item:hover .music-together-name,
+ytmusic-player-queue-item:focus-within .music-together-name {
   display: unset;
 }

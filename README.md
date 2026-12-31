@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/alsyundawy/pear-desktop-mac">
-    <img src="assets/pear-desktop-banner.jpg" alt="Pear Desktop Mac v3.11.9 Music Client Flyer Banner" width="100%">
+    <img src="assets/pear-desktop-banner.jpg" alt="Pear Desktop Mac v3.11.10 Music Client Flyer Banner" width="100%">
   </a>
 </p>
 
@@ -17,12 +17,12 @@
 <h3 align="center">High-Performance, Privacy-Hardened YouTube Music Desktop Client for macOS</h3>
 
 <p align="center">
-  <a href="https://github.com/alsyundawy/pear-desktop-mac/releases/latest"><img src="https://img.shields.io/badge/Release-v3.11.9-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Latest Release v3.11.9"></a>
-  <a href="https://apple.com/macos"><img src="https://img.shields.io/badge/Platform-macOS%20Sequoia%20%7C%20Sonoma%20%7C%20Ventura-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS Platform"></a>
-  <a href="https://www.electronjs.org/"><img src="https://img.shields.io/badge/Engine-Electron%20%7C%20Node.js-47848F?style=for-the-badge&logo=electron&logoColor=white" alt="Electron Engine"></a>
-  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5.x-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript 5.x"></a>
+  <a href="https://github.com/alsyundawy/pear-desktop-mac/releases/latest"><img src="https://img.shields.io/badge/Release-v3.11.10-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Latest Release v3.11.10"></a>
+  <a href="https://apple.com/macos"><img src="https://img.shields.io/badge/Platform-macOS%2012%2B%20(Monterey%E2%80%93Sequoia)-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS Platform"></a>
+  <a href="https://www.electronjs.org/"><img src="https://img.shields.io/badge/Engine-Electron%2043.10.1%20%7C%20Node.js%2024-47848F?style=for-the-badge&logo=electron&logoColor=white" alt="Electron 43.10.1 Engine"></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5.9.3-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript 5.9.3"></a>
   <a href="https://oxc.rs/"><img src="https://img.shields.io/badge/Code%20Style-oxlint%20(0%20warnings)-5ed9c7?style=for-the-badge&logo=oxc&logoColor=black" alt="oxlint Clean"></a>
-  <a href="#downloads--artifact-catalogs"><img src="https://img.shields.io/badge/Architecture-ARM64%20(M1--M4)%20%7C%20Intel%20x64-8957e5?style=for-the-badge&logo=apple&logoColor=white" alt="Universal macOS"></a>
+  <a href="#downloads--artifact-catalogs"><img src="https://img.shields.io/badge/Architecture-ARM64%20(M1--M4)%20%7C%20Intel%20x64-8957e5?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ARM64 and Intel x64"></a>
   <a href="license"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="MIT License"></a>
   <a href="https://github.com/alsyundawy/pear-desktop-mac"><img src="https://img.shields.io/badge/Maintained%3F-yes-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Maintained"></a>
 </p>
@@ -33,7 +33,7 @@
 
 <p align="center">
   <a href="#downloads--artifact-catalogs">
-    <img src="https://img.shields.io/badge/🚀_Download_Artifacts-v3.11.9-238636?style=for-the-badge&logo=cloudsmith&logoColor=white" alt="Download Artifacts">
+    <img src="https://img.shields.io/badge/🚀_Download_Artifacts-v3.11.10-238636?style=for-the-badge&logo=cloudsmith&logoColor=white" alt="Download Artifacts">
   </a>
   <a href="https://github.com/alsyundawy/pear-desktop-mac/releases/latest">
     <img src="https://img.shields.io/badge/🪞_Releases_&_Changelog-GitHub-0284c7?style=for-the-badge&logo=github&logoColor=white" alt="Releases & Changelog">
@@ -50,7 +50,8 @@
 > **[`HARRY DERTIN SUTISNA ALSYUNDAWY (@alsyundawy)`](https://github.com/alsyundawy)** —<br>
 > High-performance macOS desktop client for YouTube Music featuring 27+ vendor adblock filter lists, SponsorBlock segment automation, synchronized lyrics, ReVanced design language, and Apple Silicon hardware acceleration.
 >
-> 🍏 **[`Latest Releases (v3.11.9)`](https://github.com/alsyundawy/pear-desktop-mac/releases/latest)** &nbsp;|&nbsp;
+> 🍏 **[`Latest Releases (v3.11.10)`](https://github.com/alsyundawy/pear-desktop-mac/releases/latest)** &nbsp;|&nbsp;
+> 🇮🇩 **[`Bahasa Indonesia (README.id.md)`](README.id.md)** &nbsp;|&nbsp;
 > 📖 **[`Release DocNotes`](DOCNOTE.md)** &nbsp;|&nbsp;
 > 📜 **[`Changelog`](changelog.md)** &nbsp;|&nbsp;
 > 🏠 **[`Upstream Repository (@pear-devs)`](https://github.com/pear-devs/pear-desktop)** &nbsp;|&nbsp;
@@ -85,7 +86,7 @@
 - [Plugin System & Custom Extensions](#plugin-system--custom-extensions)
 - [Developer Setup & Quality Verification](#developer-setup--quality-verification)
 - [Code Review & Quality Standards](#code-review--quality-standards)
-- [Changelog (v3.11.9)](#changelog-v3119)
+- [Changelog (v3.11.10)](#changelog-v31110)
 - [Upstream Credits & Attribution](#upstream-credits--attribution)
 - [FAQ & Troubleshooting](#faq--troubleshooting)
 - [Support & Donation](#support--donation)
@@ -117,7 +118,7 @@
 | **Auto Track Gain Compressor**         | DynamicsCompressorNode and automated pre-gain envelope follower integrated into shared WebAudio graph.                                                 | Dynamic loudness leveling that boosts quiet recordings without clipping or pumping artifacts.                                         |
 | **Audio Track Selector**               | Native Electron menu track selector intercepting YouTube multilingual audio tracks.                                                                    | Automatically selects the original native audio track and bypasses auto-dubbed/translated language variants.                         |
 | **Skip AI Slop & Content Filter**      | Rule-based filter checking titles, artists, and channel IDs with custom keyword/channel blocklists (`skip-ai-slop`, `sfw-music`, `prefer-song`).       | Shields queues from low-effort AI audio spam, hides explicit songs when configured, and prioritizes studio releases over videos.      |
-| **Model Context Protocol (MCP) Server**| Opt-in `/mcp` Streamable HTTP JSON-RPC endpoint powered by `@modelcontextprotocol/sdk` exposing 49 desktop player tools.                              | Seamless pair programming and remote control for AI assistants (Cursor, Antigravity, Claude Code) with token authentication.         |
+| **Model Context Protocol (MCP) Server**| Opt-in `/mcp` Streamable HTTP JSON-RPC endpoint powered by `@modelcontextprotocol/sdk@1.32.3` exposing 49 desktop player tools.                              | Authenticated AI assistant control (`jwtGuard` + `clientAuthGuard`) with real live handlers, secret redaction, and prototype-pollution protection.    |
 | **Last.fm & Scrobbler Engine**         | Non-blocking asynchronous scrobbling client with interactive authentication and zero main-process busy-wait loops.                                     | Automatically logs music scrobbles to Last.fm, ListenBrainz, and Libre.fm with offline queue support.                                 |
 | **Smooth Audio Crossfade**             | Dual-track WebAudio gain node crossfade with volume state restoration and leak-free video listener teardown.                                           | Seamless, gapless DJ transitions between songs with zero audio pops, crackles, or unintended muting bugs.                             |
 | **Content Warning Auto-Dismiss**       | Multi-language MutationObserver phrase matcher across 11 languages (EN, ID, DE, FR, PT, ES, RU, ZH, JA, KO, AR).                                       | Automatically acknowledges and dismisses suicide/self-harm content warning screens that otherwise freeze playback.                    |
@@ -195,8 +196,10 @@ Official distribution packages are compiled, signed, and published for macOS und
 
 | Target Architecture       | Package Type     | Minimum OS | File Artifact Name                   | File Size  | SHA-256 Digest                                                     |
 | :------------------------ | :--------------- | :--------- | :----------------------------------- | :--------- | :----------------------------------------------------------------- |
-| **Apple Silicon (ARM64)** | `.dmg` Installer | macOS 12+  | `YouTube.Music-3.11.9-arm64.dmg`     | *CI Build* | *See Release Assets*                                               |
-| **Intel x64**             | `.dmg` Installer | macOS 12+  | `YouTube.Music-3.11.9-x64.dmg`       | 124.08 MiB | `e6aaae8f465510e5b2536e115b03af5995dee1975e6a7d3e839626b5a05a0d79` |
+| **Apple Silicon (ARM64)** | `.dmg` / `.zip`  | macOS 12+  | `YouTube.Music-3.11.10-arm64.dmg`    | *CI Build* | *See v3.11.10 Release Assets* |
+| **Intel x64**             | `.dmg` / `.zip`  | macOS 12+  | `YouTube.Music-3.11.10-x64.dmg`      | *CI Build* | *See v3.11.10 Release Assets* |
+
+> **Note on Electron compatibility:** v3.11.10 ships on **Electron `43.10.1`**, the final Electron release line supporting **macOS 12 Monterey** (Electron 44+ requires macOS 13 Ventura). Previous Intel `v3.11.9` DMG remains available on the Releases page.
 
 ---
 
@@ -292,11 +295,22 @@ pnpm dev
 ### 3. Comprehensive Code Quality Gates
 
 ```bash
-# Run complete verification gate (oxlint + oxfmt + tsc)
-pnpm check
+# Type-check application and test sources
+pnpm typecheck
+pnpm exec tsc -p tsconfig.test.json --noEmit
 
-# Run automated end-to-end and unit tests
-pnpm test
+# Fast Rust linter (oxlint) and ESLint
+pnpm exec oxlint src
+pnpm lint
+
+# Production bundle build
+pnpm build
+
+# Automated unit test suite
+pnpm exec playwright test --project=unit
+
+# Dependency security audit
+pnpm audit --audit-level=low
 ```
 
 ### 4. Compiling Production Builds
@@ -316,25 +330,47 @@ pnpm dist
 
 ## Code Review & Quality Standards
 
-Pear Desktop Mac enforces an uncompromising 13-dimension quality bar across every commit and pull request:
+Pear Desktop Mac enforces **30 Engineering Review Pillars across 7 Tiers** (covering 38 review dimensions, documented in full in [DOCNOTE.md](DOCNOTE.md)):
 
-- [x] **Bug Review**: Full static analysis with zero uncaught exceptions, null dereferences, or unhandled promise rejections.
-- [x] **Syntax Review**: Modern ECMAScript 2024 idioms, strict TypeScript typing with zero `any` evasions, and valid CSS properties.
-- [x] **Runtime Review**: Asynchronous error boundaries isolating plugin failures from halting core music playback.
-- [x] **Logic Review**: Strict nullish coalescing (`??`), verified boundary conditions, and deterministic state transitions.
-- [x] **Memory Review**: Clean teardown of DOM observers, event listeners, canvas surfaces, and animation frame loops.
-- [x] **Dead Code Review**: Automated tree-shaking and exclusion of unused dependencies or orphaned source files.
-- [x] **Duplicate Code Review**: Centralized utilities for DOM selection, configuration retrieval, and internationalization.
-- [x] **Circular Dependency Review**: Modular directory layering preventing circular import chains across main and renderer bundles.
-- [x] **Performance Bottleneck Review**: Metal GPU hardware acceleration, throttled animation frame callbacks, and CSS content-visibility.
-- [x] **Security Vulnerability Review**: Context isolation, disabled Node.js integration in remote webframes, and sanitized external URLs.
-- [x] **Maintainability Review**: Standardized directory hierarchy, comprehensive documentation, and bilingual i18n support.
-- [x] **Scalability Review**: Dynamic virtual plugin loading capable of scaling to hundreds of modular extensions.
-- [x] **Readability Review**: Consistent formatting enforced by OxLint and OxFmt with descriptive symbol naming.
+- **Tier 1 — Correctness**: Bug, Syntax, Runtime, and Logic reviews (0 TypeScript errors, strict null/bounds guards, fixed runtime deadlocks and races).
+- **Tier 2 — Resource & Concurrency**: Memory, Resource Leak, Concurrency, and Thread Safety reviews (single-flight auth & mutex-serialized IPC, listener/observer/stream teardown, unified `AudioContext`).
+- **Tier 3 — Code Hygiene**: Dead Code, Duplicate Code, and Circular Dependency reviews (removed dead files/handlers, deduplicated `loadProductionRenderer`).
+- **Tier 4 — Security & Trust**: CVE/CWE/CVSS (0 `pnpm audit` vulnerabilities), Input Validation, Error Handling, and Performance Bottleneck reviews (`/mcp` auth gate, SSRF allowlist, XML escaping, SOCKS5 bounds, secret redaction).
+- **Tier 5 — Architecture & Structure**: Architecture, Module, Interface, Integration, and Dependency reviews (strict main/preload/renderer boundaries, `@jellybrick/mpris-service@2.2.4` compatibility fix).
+- **Tier 6 — Compatibility**: API, Backward, and Scalability reviews (Electron `43.10.1` preserving macOS 12 Monterey, responsive 320px–4K CSS).
+- **Tier 7 — Quality & Assurance**: Linter (`oxlint` 0 warnings/0 errors across 292 files, ESLint 0 errors), Coding Standard, Maintainability, Readability, Unit/Integration/Regression Tests (`98/98` Playwright unit tests passed), and Coverage reviews.
 
 ---
 
-## Changelog (v3.11.9)
+## Changelog (v3.11.10)
+
+### [v3.11.10] — 01 January 2027 (Security Audit, API/MCP Hardening, Plugin Fixes, Responsive Polish & Dependency Upgrades)
+
+- **Critical Security Hardening & 0 Known Vulnerabilities (`pnpm audit --audit-level=low`)**:
+  - **MCP Authentication Gate (`src/plugins/api-server/backend/main.ts`)**: Enforced `mcpGate` → `jwtGuard` → `clientAuthGuard` on `/mcp` (previously unauthenticated) and changed WebSocket bypass from `endsWith` to exact `path === '/api/v1/ws'`.
+  - **Arbitrary File Read IPC Removed (`src/plugins/in-app-menu/main.ts`)**: Deleted dead `image-path-to-data-url` IPC handler and validated `commandId` bounds on menu triggers.
+  - **Synced Lyrics SSRF Mitigation (`src/plugins/synced-lyrics/backend.ts`)**: Added strict HTTPS allowlist for the 9 lyrics provider hostnames, allowed HTTP methods (`GET`/`POST`/`HEAD`), 12 s timeout, and 5 MB response cap.
+  - **Windows Toast XML Injection Fix (`src/plugins/notifications/interactive.ts`)**: XML-escaped all notification fields (CWE-91), switched icon URI to `pathToFileURL`, and cleaned up timers.
+  - **SOCKS5 Bounds & Credential Redaction (`src/plugins/auth-proxy-adapter/backend/index.ts`)**: Added bounds checks for IPv4/domain/IPv6 handshakes, strict `socks4:`/`socks5:` + explicit port validation, credential redaction in logs, and removed self-proxy fallback.
+  - **Navigation, CSP & IPC Hardening (`src/index.ts`, `src/providers/protocol-handler.ts`, `src/plugins/song-info.ts`)**: Scoped CSP stripping and ACAO strictly to YouTube/Google HTTPS hosts, added `will-navigate` + `setWindowOpenHandler` allowlists, type-safe protocol `switch` allowlist, and `SAFE_PLUGIN_ID_RE` / `isPlainObject` config guards.
+  - **Secrets & Prototype-Pollution Defense (`src/plugins/api-server/`)**: Replaced `Date.now().toString(36)` secret with Web Crypto 32-byte `getRandomValues`, added secret redaction in `getConfig`, blocked `__proto__` and auth-key mutations in `patchConfig`/`patchFeatureFlags`, and used `type: 'password'` prompts in `scrobbler`.
+  - **Dependency Vulnerability Remediation (19 → 0)**: Added `pnpm-workspace.yaml` overrides for `semver` (`5.7.3`/`6.3.2`/`7.8.6`), `parse5` (`8.1.1`), `domutils` (`4.1.2`), `js-yaml` (`4.3.3`), `minimatch` (`3.1.5`/`5.1.9`/`^11.0.33`), and `glob` (`^15.0.20`).
+- **API Server & MCP Live Wiring (49 Tools)**:
+  - Replaced all stub/no-op/hardcoded handlers in `createDefaultOperations` (`src/plugins/api-server/backend/mcp-tools.ts`) with real wired implementations (playback, `playbackPosition` fraction, negative `seekBy` → `goBack`, exact `setRepeat` delta mod 3, guarded `setMute`/`setShuffle`, clamped speed, LRCLib fetch, `downloadSongFromId`, queue IPC, safe JSON-serialized `browse`, real app metadata, honest `404`/`501` responses).
+  - Added mutex-serialized `requestIpcResponse` helper (`src/plugins/api-server/backend/ipc-request.ts`) with 5 s timeout and guaranteed listener cleanup; added `try/finally` transport/server cleanup in `mcp.ts`.
+  - Expanded `tests/api-server-mcp-tools.test.ts` verifying live `createDefaultOperations` wiring (unit suite now **98/98 passing**).
+- **Core Runtime, Audio, Patch & Plugin Fixes**:
+  - **Production CSS Loading Fix (`src/index.ts`)**: Extracted `loadProductionRenderer()` to inject emitted `dist/renderer/youtube-music.css` (22.68 kB, incl. `mdui/mdui.css`) in packaged builds.
+  - **Unified `AudioContext` (`src/renderer.ts`)**: Switched to shared `getAudioGraph(video)` to eliminate duplicate `createMediaElementSource` conflicts; removed `while (blocked);` busy-wait deadlock in `src/preload.ts`.
+  - **`synced-lyrics` IPC Bridge Fix**: Wired `setNetFetch(internalNetFetch)` restoring `User-Agent` headers for SimpMusic/LRCLib/LRCHub; fixed infinite 401 recursion in `MusixMatch.ts`.
+  - **Patch Fix (`patches/kuromoji@0.1.2.patch`)**: Added missing `return;` on `!response.ok` and returned `response.arrayBuffer().then(...)` with shifted hunk headers.
+  - **MPRIS Compatibility (`src/plugins/shortcuts/mpris.ts`)**: Defined local `LOOP_STATUS_*` / `PLAYBACK_STATUS_*` constants for `@jellybrick/mpris-service@2.2.4` which dropped those named exports.
+  - **Plugin Leaks, Dead Code & Correctness**: Fixed listeners, timers, observers, and WebGL/MediaStream teardowns across `album-color-theme`, `amuse`, `blur-nav-bar`, `captions-selector`, `clock`, `compact-sidebar`, `custom-output-device`, `disable-autoplay`, `discord`, `do-not-track`, `downloader`, `in-app-menu` (incl. `TitleBar.tsx`), `lumiastream`, `music-together` (removed dead `queue/client.ts` and `queue/sha1hash.ts`), `navigation`, `picture-in-picture`, `playback-speed`, `precise-volume`, `quality-changer`, `scrobbler`, `skip-disliked-songs`, `skip-silences` (2 ms → 50 ms pause-aware loop), `sponsorblock`, `video-toggle`, `visualizer`, and `cpu-tamer`.
+  - **Responsive, Accessibility & Packaging**: Hardened `assets/error.html` (`100dvh`, safe-area insets, CSP-clean `<script>`), `music-player.css`, `in-app-menu/titlebar.css` (`content-visibility: auto`), `video-toggle/button-switcher.css`, `clock/style.css`, `equalizer/style.css`, `music-together/style.css`, `synced-lyrics/style.css` (compositor glow, touch targets, `prefers-reduced-motion`), and excluded unused banner/CSS in `electron-builder.yml`.
+- **Dependencies & GitHub Actions Updated**:
+  - Upgraded `electron` `42.11.16` → `43.10.1` (final macOS 12 line), `@ghostery/adblocker-electron*` `2.20.7`, `@hono/*` + `hono@4.13.28`, `i18next@26.7.2`, `@modelcontextprotocol/sdk@1.32.3`, `youtubei.js@18.3.0`, `zod@4.6.7`, `solid-js@1.9.21`, `electron-builder*@26.18.0`, `@playwright/test@1.66.1`, `typescript-eslint@8.79.0`, `node-gyp@13.2.0`, `glob@15.0.20`, and added `oxlint@1.100.0`.
+  - Updated GitHub Actions: `actions/checkout@v7` (`MegaLinter.yml`), `actions/dependency-review-action@v5`, `anthropics/claude-code-action@v1.0.298`, `reviewdog/action-setup` `v1.5.0` SHA, and default `v3.11.10` inputs in `build-macos.yml`/`release-macos.yml`.
+- **Documentation**: Created Bahasa Indonesia companion [`README.id.md`](README.id.md), updated [`README.md`](README.md), [`README-PERF.md`](README-PERF.md), [`src/plugins/sfw-music/README.md`](src/plugins/sfw-music/README.md), [`DOCNOTE.md`](DOCNOTE.md), and [`changelog.md`](changelog.md).
 
 ### [v3.11.9] — 07 November 2026 (Production Release: Feature Porting, Equalizer Overhaul, MCP Server & Security Remediation)
 

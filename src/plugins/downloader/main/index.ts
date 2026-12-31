@@ -62,11 +62,15 @@ Platform.shim.eval = (
   const properties = [];
 
   if (env.n) {
-    properties.push(`n: exportedVars.nFunction("${env.n}")`);
+    properties.push(
+      `n: exportedVars.nFunction(${JSON.stringify(String(env.n))})`,
+    );
   }
 
   if (env.sig) {
-    properties.push(`sig: exportedVars.sigFunction("${env.sig}")`);
+    properties.push(
+      `sig: exportedVars.sigFunction(${JSON.stringify(String(env.sig))})`,
+    );
   }
 
   const code = `${data.output}\nreturn { ${properties.join(', ')} }`;
@@ -97,10 +101,16 @@ const isPremium = async () => {
   // Fallback to non-premium if the icon is not found
   if (!upgradeBtnIconPathData) return false;
 
-  const upgradeButton = `ytmusic-guide-entry-renderer:has(> tp-yt-paper-item > yt-icon path[d^="${upgradeBtnIconPathData}"])`;
-
+  const safePathFragment = JSON.stringify(upgradeBtnIconPathData);
   return (await win.webContents.executeJavaScript(
-    `!document.querySelector('${upgradeButton}')`,
+    `(() => {
+      const target = ${safePathFragment};
+      const items = document.querySelectorAll('ytmusic-guide-entry-renderer > tp-yt-paper-item > yt-icon path');
+      for (const el of items) {
+        if ((el.getAttribute('d') ?? '').startsWith(target)) return false;
+      }
+      return true;
+    })()`,
   )) as boolean;
 };
 
@@ -167,24 +177,38 @@ export const onMainLoad = async ({
   const visitorData = yt.session.context.client.visitorData;
 
   if (visitorData) {
-    const cleanUp = (context: Partial<typeof globalThis>) => {
-      delete context.window;
-      delete context.document;
-    };
-
     try {
       const [width, height] = win.getSize();
-      // emulate jsdom using linkedom
-      const window = new (await import('happy-dom')).Window({
+      const happyDomWindow = new (await import('happy-dom')).Window({
         width,
         height,
         console,
       });
-      const document = window.document;
+      const prevWindowDesc = Object.getOwnPropertyDescriptor(
+        globalThis,
+        'window',
+      );
+      const prevDocumentDesc = Object.getOwnPropertyDescriptor(
+        globalThis,
+        'document',
+      );
+      const restoreGlobals = () => {
+        if (prevWindowDesc) {
+          Object.defineProperty(globalThis, 'window', prevWindowDesc);
+        } else {
+          delete (globalThis as Partial<typeof globalThis>).window;
+        }
+        if (prevDocumentDesc) {
+          Object.defineProperty(globalThis, 'document', prevDocumentDesc);
+        } else {
+          delete (globalThis as Partial<typeof globalThis>).document;
+        }
+        void happyDomWindow.happyDOM.close().catch(() => {});
+      };
 
       Object.assign(globalThis, {
-        window,
-        document,
+        window: happyDomWindow,
+        document: happyDomWindow.document,
       });
 
       const bgConfig: BgConfig = {
@@ -194,39 +218,40 @@ export const onMainLoad = async ({
         requestKey,
       };
 
-      const bgChallenge = await BG.Challenge.create(bgConfig);
-      const interpreterJavascript =
-        bgChallenge?.interpreterJavascript
-          .privateDoNotAccessOrElseSafeScriptWrappedValue;
+      try {
+        const bgChallenge = await BG.Challenge.create(bgConfig);
+        const interpreterJavascript =
+          bgChallenge?.interpreterJavascript
+            .privateDoNotAccessOrElseSafeScriptWrappedValue;
 
-      if (interpreterJavascript) {
-        // This is a workaround to run the interpreterJavascript code
-        // Maybe there is a better way to do this (e.g. https://github.com/Siubaak/sval ?)
-        /* eslint-disable @typescript-eslint/no-implied-eval, @typescript-eslint/no-unsafe-call */
-        // oxlint-disable-next-line typescript/no-implied-eval,typescript/no-unsafe-call
-        new Function(interpreterJavascript)();
-        /* eslint-enable @typescript-eslint/no-implied-eval, @typescript-eslint/no-unsafe-call */
+        if (interpreterJavascript) {
+          /* eslint-disable @typescript-eslint/no-implied-eval, @typescript-eslint/no-unsafe-call */
+          // oxlint-disable-next-line typescript/no-implied-eval,typescript/no-unsafe-call
+          new Function(interpreterJavascript)();
+          /* eslint-enable @typescript-eslint/no-implied-eval, @typescript-eslint/no-unsafe-call */
 
-        const poTokenResult = await BG.PoToken.generate({
-          program: bgChallenge.program,
-          globalName: bgChallenge.globalName,
-          bgConfig,
-        }).finally(() => {
-          cleanUp(globalThis);
-        });
+          const poTokenResult = await BG.PoToken.generate({
+            program: bgChallenge.program,
+            globalName: bgChallenge.globalName,
+            bgConfig,
+          });
 
-        yt.session.po_token = poTokenResult.poToken;
-      } else {
-        cleanUp(globalThis);
+          yt.session.po_token = poTokenResult.poToken;
+        }
+      } finally {
+        restoreGlobals();
       }
     } catch {
-      cleanUp(globalThis);
+      // Ignore PoToken challenge failure; downloader falls back gracefully
     }
   }
 
   ipc.handle('download-song', (url: string) => downloadSong(url));
   ipc.on('peard:video-src-changed', (data: GetPlayerResponse) => {
-    playingUrl = data.microformat.microformatDataRenderer.urlCanonical;
+    const canonical = data?.microformat?.microformatDataRenderer?.urlCanonical;
+    if (canonical) {
+      playingUrl = canonical;
+    }
   });
   ipc.handle('download-playlist-request', async (url: string) =>
     downloadPlaylist(url),
@@ -465,7 +490,7 @@ async function downloadSongUnsafe(
   const iterableStream = Utils.streamToIterable(stream);
 
   if (!existsSync(dir)) {
-    mkdirSync(dir);
+    mkdirSync(dir, { recursive: true });
   }
 
   let fileBuffer = await iterableStreamToProcessedUint8Array(
@@ -509,13 +534,14 @@ async function downloadChunks(
   for await (const chunk of stream) {
     downloaded += chunk.length;
     chunks.push(chunk);
-    const ratio = downloaded / contentLength;
-    const progress = Math.floor(ratio * 100);
+    const ratio = contentLength > 0 ? downloaded / contentLength : 0;
+    const progress =
+      contentLength > 0 ? Math.min(100, Math.floor(ratio * 100)) : 0;
     sendFeedback(
       t('plugins.downloader.backend.feedback.download-progress', {
         percent: progress,
       }),
-      ratio,
+      contentLength > 0 ? ratio : 2,
     );
     // 15% for download, 85% for conversion
     // This is a very rough estimate, trying to make the progress bar look nice
@@ -580,7 +606,11 @@ async function iterableStreamToProcessedUint8Array(
           safeVideoNameWithExtension,
         );
       } finally {
-        ffmpegInstance.FS('unlink', safeVideoName);
+        try {
+          ffmpegInstance.FS('unlink', safeVideoName);
+        } catch {
+          // Ignore if source file was never written
+        }
       }
 
       sendFeedback(t('plugins.downloader.backend.feedback.saving'));
@@ -588,7 +618,11 @@ async function iterableStreamToProcessedUint8Array(
       try {
         return ffmpegInstance.FS('readFile', safeVideoNameWithExtension);
       } finally {
-        ffmpegInstance.FS('unlink', safeVideoNameWithExtension);
+        try {
+          ffmpegInstance.FS('unlink', safeVideoNameWithExtension);
+        } catch {
+          // Ignore if output file was never created
+        }
       }
     } catch (error: unknown) {
       sendError(error as Error, safeVideoName);
@@ -649,8 +683,17 @@ export async function downloadPlaylist(givenUrl?: string | URL) {
     givenUrl = new URL(win.webContents.getURL());
   }
 
+  let fallbackUrl: URL | undefined;
+  if (playingUrl) {
+    try {
+      fallbackUrl = new URL(playingUrl);
+    } catch {
+      fallbackUrl = undefined;
+    }
+  }
   const playlistId =
-    getPlaylistID(givenUrl) || getPlaylistID(new URL(playingUrl));
+    getPlaylistID(givenUrl) ||
+    (fallbackUrl ? getPlaylistID(fallbackUrl) : null);
 
   if (!playlistId) {
     sendError(
@@ -710,7 +753,11 @@ export async function downloadPlaylist(givenUrl?: string | URL) {
     'NO_TITLE';
   const isAlbum = !normalPlaylistTitle;
 
-  while (playlist.has_continuation) {
+  const maxItems =
+    typeof config.playlistMaxItems === 'number' && config.playlistMaxItems > 0
+      ? config.playlistMaxItems
+      : Number.POSITIVE_INFINITY;
+  while (playlist.has_continuation && items.length < maxItems) {
     playlist = await playlist.getContinuation();
 
     const filteredItems = playlist.items.filter(
@@ -719,6 +766,9 @@ export async function downloadPlaylist(givenUrl?: string | URL) {
     );
 
     items.push(...filteredItems);
+  }
+  if (items.length > maxItems) {
+    items.length = maxItems;
   }
 
   if (items.length === 1) {

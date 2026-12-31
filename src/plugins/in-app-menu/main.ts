@@ -5,7 +5,6 @@ import {
   Menu,
   type MenuItem,
   ipcMain,
-  nativeImage,
   type WebContents,
 } from 'electron';
 
@@ -26,15 +25,15 @@ export const onMainLoad = ({
     });
   });
 
-  handle('get-menu', () =>
-    JSON.parse(
-      JSON.stringify(
-        Menu.getApplicationMenu(),
-        (key: string, value: unknown) =>
-          key !== 'commandsMap' && key !== 'menu' ? value : undefined,
+  handle('get-menu', () => {
+    const appMenu = Menu.getApplicationMenu();
+    if (!appMenu) return null;
+    return JSON.parse(
+      JSON.stringify(appMenu, (key: string, value: unknown) =>
+        key !== 'commandsMap' && key !== 'menu' ? value : undefined,
       ),
-    ),
-  );
+    );
+  });
 
   const getMenuItemById = (commandId: number): MenuItem | null => {
     const menu = Menu.getApplicationMenu();
@@ -54,9 +53,12 @@ export const onMainLoad = ({
     return target;
   };
 
-  ipcMain.handle('peard:menu-event', (event, commandId: number) => {
+  ipcMain.handle('peard:menu-event', (event, commandId: unknown) => {
+    if (typeof commandId !== 'number' || !Number.isInteger(commandId)) {
+      return;
+    }
     const target = getMenuItemById(commandId);
-    if (target)
+    if (target?.enabled && typeof target.click === 'function') {
       (
         target.click as (
           args0: unknown,
@@ -64,10 +66,12 @@ export const onMainLoad = ({
           args3: WebContents,
         ) => void
       )(undefined, BrowserWindow.fromWebContents(event.sender), event.sender);
+    }
   });
 
   handle('get-menu-by-id', (commandId: number) => {
     const result = getMenuItemById(commandId);
+    if (!result) return null;
 
     return JSON.parse(
       JSON.stringify(result, (key: string, value: unknown) =>
@@ -84,9 +88,4 @@ export const onMainLoad = ({
   win.on('maximize', () => send('window-maximize'));
   handle('window-unmaximize', () => win.unmaximize());
   win.on('unmaximize', () => send('window-unmaximize'));
-
-  handle('image-path-to-data-url', (imagePath: string) => {
-    const nativeImageIcon = nativeImage.createFromPath(imagePath);
-    return nativeImageIcon?.toDataURL();
-  });
 };

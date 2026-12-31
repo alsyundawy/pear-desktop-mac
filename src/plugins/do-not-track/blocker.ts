@@ -24,11 +24,11 @@ const SOURCES = [
   'https://raw.githubusercontent.com/hl2guide/curated-adblock-lists/refs/heads/main/lists/video-media.txt',
 
   // Cosmetic / Clean YouTube UI
-  'https://raw.githubusercontent.com/i5heu/ublock-hide-yt-shorts/master/list.txt',                  // Hide Shorts
+  'https://raw.githubusercontent.com/i5heu/ublock-hide-yt-shorts/master/list.txt', // Hide Shorts
   'https://raw.githubusercontent.com/Onsotumenh/YouTube-Cosmetic-Filters-for-uBlock-Origin/main/YouTubeFilterList.txt',
-  'https://raw.githubusercontent.com/mchangrh/yt-neuter/main/yt-neuter.txt',                       // YouTube Neuter
+  'https://raw.githubusercontent.com/mchangrh/yt-neuter/main/yt-neuter.txt', // YouTube Neuter
   'https://raw.githubusercontent.com/jartf/ublock-lists/main/YouTube/cleaner-youtube-ui.txt',
-  'https://codeberg.org/Sparronator9999/yt-ublock-filters/raw/branch/main/yt-filters.txt',         // Usability filters
+  'https://codeberg.org/Sparronator9999/yt-ublock-filters/raw/branch/main/yt-filters.txt', // Usability filters
 
   // ===== Core Ads & Trackers =====
   'https://ublockorigin.github.io/uAssets/thirdparties/easylist.txt',
@@ -67,19 +67,31 @@ const SOURCES = [
   'https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/tif.mini.txt',
 ];
 
+const isAllowedBlocklistUrl = (rawUrl: string): boolean => {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 export const loadTrackerBlockerEngine = async (
   session?: Electron.Session,
   cache: boolean = true,
   additionalBlockLists: string[] = [],
   disableDefaultLists: boolean | unknown[] = false,
 ) => {
+  const safeAdditionalLists = additionalBlockLists.filter(
+    (entry) => typeof entry === 'string' && isAllowedBlocklistUrl(entry),
+  );
   // Only use cache if no additional blocklists are passed
   const cacheDirectory = path.join(app.getPath('userData'), 'adblock_cache');
   if (!fs.existsSync(cacheDirectory)) {
-    fs.mkdirSync(cacheDirectory, { recursive: true });
+    await promises.mkdir(cacheDirectory, { recursive: true });
   }
   const cachingOptions =
-    cache && additionalBlockLists.length === 0
+    cache && safeAdditionalLists.length === 0
       ? {
           path: path.join(cacheDirectory, 'adblocker-engine.bin'),
           read: promises.readFile,
@@ -92,8 +104,12 @@ export const loadTrackerBlockerEngine = async (
     (Array.isArray(disableDefaultLists) && disableDefaultLists.length > 0)
       ? []
       : SOURCES),
-    ...additionalBlockLists,
+    ...safeAdditionalLists,
   ];
+
+  if (blocker && session) {
+    blocker.disableBlockingInSession(session);
+  }
 
   try {
     blocker = await ElectronBlocker.fromLists(
@@ -136,6 +152,7 @@ export const loadTrackerBlockerEngine = async (
 export const unloadTrackerBlockerEngine = (session: Electron.Session) => {
   if (blocker) {
     blocker.disableBlockingInSession(session);
+    blocker = undefined;
   }
 };
 

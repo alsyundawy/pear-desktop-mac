@@ -1,5 +1,5 @@
 import { render } from 'solid-js/web';
-import { createSignal, onMount } from 'solid-js';
+import { createSignal } from 'solid-js';
 
 import style from './style.css?inline';
 
@@ -53,7 +53,8 @@ export default createPlugin({
 
     interval: null as NodeJS.Timeout | null,
     clockContainer: document.createElement('div'),
-    updateTime: null as unknown as () => void,
+    disposeRender: null as (() => void) | null,
+    updateTime: null as (() => void) | null,
 
     async start({ getConfig }) {
       const config = await getConfig();
@@ -64,7 +65,7 @@ export default createPlugin({
         this.clockContainer = document.createElement('div');
       }
 
-      const [time, setTime] = createSignal<string>();
+      const [time, setTime] = createSignal<string>('');
 
       const updateTime = () => {
         const timeFormat: Intl.DateTimeFormatOptions = {
@@ -73,21 +74,17 @@ export default createPlugin({
           minute: 'numeric',
           second: this.displaySeconds ? 'numeric' : undefined,
         };
-        const now = new Date();
-        setTime(now.toLocaleTimeString('en', timeFormat));
+        setTime(new Date().toLocaleTimeString(undefined, timeFormat));
       };
       this.updateTime = updateTime;
+      updateTime();
 
-      onMount(() => {
-        this.interval = setInterval(updateTime, 1000);
-      });
+      if (this.interval) clearInterval(this.interval);
+      this.interval = setInterval(updateTime, 1000);
 
-      render(
-        () => (
-          <>
-            <h1 class="clock"> {time()} </h1>
-          </>
-        ),
+      this.disposeRender?.();
+      this.disposeRender = render(
+        () => <time class="clock">{time()}</time>,
         this.clockContainer,
       );
       const menu = document.querySelector('.center-content');
@@ -96,14 +93,18 @@ export default createPlugin({
     onConfigChange(newConfig) {
       this.displaySeconds = newConfig.displaySeconds;
       this.hour12 = newConfig.hour12;
-      this.updateTime();
+      this.updateTime?.();
     },
     stop() {
+      this.disposeRender?.();
+      this.disposeRender = null;
       this.clockContainer.remove();
       this.clockContainer.replaceChildren();
       if (this.interval) {
         clearInterval(this.interval);
+        this.interval = null;
       }
+      this.updateTime = null;
     },
   },
 });

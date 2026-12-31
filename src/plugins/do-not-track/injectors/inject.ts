@@ -76,7 +76,11 @@ export const pruneResponse = (value: unknown): unknown => {
     response.playerResponse,
     response.ytInitialPlayerResponse,
   ]) {
-    if (typeof target !== 'object' || target === null || Array.isArray(target)) {
+    if (
+      typeof target !== 'object' ||
+      target === null ||
+      Array.isArray(target)
+    ) {
       continue;
     }
     delete target.playerAds;
@@ -242,10 +246,12 @@ export const inject = (contextBridge: ContextBridge): void => {
         trapProp(owner, chain, false, {
           v: undefined,
           getter() {
-            return document.currentScript === thisScript ? this.v : cValue;
+            return thisScript !== null && document.currentScript === thisScript
+              ? this.v
+              : cValue;
           },
           setter(a) {
-            if (!mustAbort(a)) {
+            if (mustAbort(a)) {
               return;
             }
 

@@ -6,24 +6,38 @@ import { SocksClient, type SocksClientOptions } from 'socks';
 import * as config from '@/config';
 import { createBackend, LoggerPrefix } from '@/utils';
 
-import { type AuthProxyConfig, defaultAuthProxyConfig } from '../config';
+import { type AuthProxyConfig } from '../config';
 
 import type { BackendType } from './types';
 import type { BackendContext } from '@/types/contexts';
 
-// Parsing the upstream authentication SOCK proxy URL
+// Parsing the upstream authentication SOCKS proxy URL
 const parseSocksUrl = (socksUrl: string) => {
   // Format: socks5://username:password@your_server_ip:port
-
   const url = URL.parse(socksUrl);
   if (!url) return null;
+  if (url.protocol !== 'socks5:' && url.protocol !== 'socks4:') return null;
+  const port = Number.parseInt(url.port, 10);
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || !url.hostname) {
+    return null;
+  }
   return {
     host: url.hostname,
-    port: Number.parseInt(url.port, 10),
-    type: url.protocol === 'socks5:' ? 5 : 4,
-    username: url.username,
-    password: url.password,
+    port,
+    type: url.protocol === 'socks5:' ? (5 as const) : (4 as const),
+    username: url.username ? decodeURIComponent(url.username) : undefined,
+    password: url.password ? decodeURIComponent(url.password) : undefined,
   };
+};
+
+const redactProxyUrl = (rawUrl: string): string => {
+  const parsed = URL.parse(rawUrl);
+  if (!parsed) return '[invalid-url]';
+  if (parsed.username || parsed.password) {
+    parsed.username = '***';
+    parsed.password = '***';
+  }
+  return parsed.toString();
 };
 
 export const backend = createBackend<BackendType, AuthProxyConfig>({
@@ -88,7 +102,7 @@ export const backend = createBackend<BackendType, AuthProxyConfig>({
       );
       console.log(
         LoggerPrefix,
-        `[Auth-Proxy-Adapter] Using upstream proxy: ${upstreamProxyUrl}`,
+        `[Auth-Proxy-Adapter] Using upstream proxy: ${redactProxyUrl(upstreamProxyUrl)}`,
       );
       console.log(LoggerPrefix, '===========================================');
     });
@@ -102,8 +116,16 @@ export const backend = createBackend<BackendType, AuthProxyConfig>({
     chunk: Buffer,
     upstreamProxyUrl: string,
   ) {
+    if (chunk.length < 2 || chunk[0] !== 0x05) {
+      clientSocket.end();
+      return;
+    }
     // Handshake phase
     const numMethods = chunk[1];
+    if (chunk.length < 2 + numMethods) {
+      clientSocket.end();
+      return;
+    }
     const methods = chunk.subarray(2, 2 + numMethods);
 
     // Check if client supports no authentication method (0x00)
@@ -129,8 +151,17 @@ export const backend = createBackend<BackendType, AuthProxyConfig>({
     data: Buffer,
     upstreamProxyUrl: string,
   ) {
+    if (data.length < 5 || data[0] !== 0x05) {
+      clientSocket.write(
+        Buffer.from([0x05, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0]),
+      );
+      clientSocket.end();
+      return;
+    }
+
     // Parse target address and port
-    let targetHost, targetPort;
+    let targetHost = '';
+    let targetPort = 0;
     const cmd = data[1]; // Command: 0x01=CONNECT, 0x02=BIND, 0x03=UDP
     const atyp = data[3]; // Address type: 0x01=IPv4, 0x03=Domain, 0x04=IPv6
 
@@ -144,21 +175,57 @@ export const backend = createBackend<BackendType, AuthProxyConfig>({
     }
 
     if (atyp === 0x01) {
-      // IPv4
+      // IPv4: 4 header + 4 addr + 2 port = 10 bytes
+      if (data.length < 10) {
+        clientSocket.write(
+          Buffer.from([0x05, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0]),
+        );
+        clientSocket.end();
+        return;
+      }
       targetHost = `${data[4]}.${data[5]}.${data[6]}.${data[7]}`;
       targetPort = data.readUInt16BE(8);
     } else if (atyp === 0x03) {
-      // Domain
+      // Domain: 5 header/len + hostLen + 2 port
       const hostLen = data[4];
-      targetHost = data.subarray(5, 5 + hostLen).toString();
+      if (hostLen === 0 || data.length < 7 + hostLen) {
+        clientSocket.write(
+          Buffer.from([0x05, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0]),
+        );
+        clientSocket.end();
+        return;
+      }
+      targetHost = data.subarray(5, 5 + hostLen).toString('utf8');
       targetPort = data.readUInt16BE(5 + hostLen);
     } else if (atyp === 0x04) {
-      // IPv6
+      // IPv6: 4 header + 16 addr + 2 port = 22 bytes
+      if (data.length < 22) {
+        clientSocket.write(
+          Buffer.from([0x05, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0]),
+        );
+        clientSocket.end();
+        return;
+      }
       const ipv6Buffer = data.subarray(4, 20);
       targetHost = Array.from({ length: 8 }, (_, i) =>
         ipv6Buffer.readUInt16BE(i * 2).toString(16),
       ).join(':');
       targetPort = data.readUInt16BE(20);
+    } else {
+      // Address type not supported (RFC 1928 reply 0x08)
+      clientSocket.write(
+        Buffer.from([0x05, 0x08, 0x00, 0x01, 0, 0, 0, 0, 0, 0]),
+      );
+      clientSocket.end();
+      return;
+    }
+
+    if (!targetHost || targetPort < 1 || targetPort > 65535) {
+      clientSocket.write(
+        Buffer.from([0x05, 0x04, 0x00, 0x01, 0, 0, 0, 0, 0, 0]),
+      );
+      clientSocket.end();
+      return;
     }
     if (is.dev()) {
       console.debug(
@@ -182,14 +249,14 @@ export const backend = createBackend<BackendType, AuthProxyConfig>({
       proxy: {
         host: socksProxy.host,
         port: socksProxy.port,
-        type: socksProxy.type as 4 | 5,
+        type: socksProxy.type,
         userId: socksProxy.username,
         password: socksProxy.password,
       },
       command: 'connect',
       destination: {
-        host: targetHost || defaultAuthProxyConfig.hostname,
-        port: targetPort || defaultAuthProxyConfig.port,
+        host: targetHost,
+        port: targetPort,
       },
     };
     SocksClient.createConnection(options)

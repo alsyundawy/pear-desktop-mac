@@ -12,13 +12,19 @@ export const waitForElement = <T extends Element>(
   selector: string,
   options: WaitForElementOptions = DEFAULT_WAIT_OPTIONS,
 ): Promise<T> => {
-  return new Promise<T>((resolve) => {
+  const existing = document.querySelector<T>(selector);
+  if (existing) {
+    return Promise.resolve(existing);
+  }
+
+  return new Promise<T>((resolve, reject) => {
     let retryCount = 0;
     const maxRetry = options.maxRetry ?? -1;
     const retryInterval = options.retryInterval ?? 100;
     const interval = setInterval(() => {
       if (maxRetry > 0 && retryCount >= maxRetry) {
         clearInterval(interval);
+        reject(new Error(`Timed out waiting for element: ${selector}`));
         return;
       }
       const elem = document.querySelector<T>(selector);

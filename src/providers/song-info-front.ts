@@ -80,35 +80,37 @@ export const setupTimeChangedListener = singleton((api?: MusicPlayer) => {
 });
 
 export const setupRepeatChangedListener = singleton(() => {
+  const repeatEl = document.querySelector('#right-controls .repeat');
+  if (!repeatEl) return;
+
   const repeatObserver = new MutationObserver((mutations) => {
-    // provided by App
-    window.ipcRenderer.send(
-      'peard:repeat-changed',
-      (
-        mutations[0].target as Node & {
-          __dataHost: {
-            getState: () => GetState;
-          };
-        }
-      ).__dataHost.getState().queue.repeatMode,
-    );
+    const state = (
+      mutations[0]?.target as
+        | (Node & {
+            __dataHost?: {
+              getState?: () => GetState;
+            };
+          })
+        | undefined
+    )?.__dataHost?.getState?.();
+    if (state) {
+      window.ipcRenderer.send('peard:repeat-changed', state.queue.repeatMode);
+    }
   });
-  repeatObserver.observe(document.querySelector('#right-controls .repeat')!, {
+  repeatObserver.observe(repeatEl, {
     attributeFilter: ['title'],
   });
 
   // Emit the initial value as well; as it's persistent between launches.
-  // provided by App
-  window.ipcRenderer.send(
-    'peard:repeat-changed',
-    document
-      .querySelector<
-        HTMLElement & {
-          getState: () => GetState;
-        }
-      >('ytmusic-player-bar')
-      ?.getState().queue.repeatMode,
-  );
+  const playerBar = document.querySelector<
+    HTMLElement & {
+      getState?: () => GetState;
+    }
+  >('ytmusic-player-bar');
+  const initialMode = playerBar?.getState?.()?.queue.repeatMode;
+  if (initialMode !== undefined) {
+    window.ipcRenderer.send('peard:repeat-changed', initialMode);
+  }
 });
 
 const mapLikeStatus = (status: string | null): LikeType =>
@@ -210,12 +212,13 @@ export const setupAutoPlayChangedListener = singleton(() => {
   const autoplaySlider = document.querySelector<HTMLInputElement>(
     '.autoplay > tp-yt-paper-toggle-button',
   );
+  if (!autoplaySlider) return;
 
   const observer = new MutationObserver(() => {
     window.ipcRenderer.send('peard:autoplay-changed');
   });
 
-  observer.observe(autoplaySlider!, {
+  observer.observe(autoplaySlider, {
     attributes: true,
     childList: false,
     subtree: false,
@@ -411,6 +414,7 @@ export const setupSongInfo = (api: MusicPlayer) => {
 
   function sendSongInfo(videoData: VideoDataChangeValue) {
     const data = api.getPlayerResponse();
+    if (!data?.videoDetails) return;
 
     let playerOverlay: PlayerOverlays | undefined;
 

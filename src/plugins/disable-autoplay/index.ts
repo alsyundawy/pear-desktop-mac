@@ -49,11 +49,10 @@ export default createPlugin<
     config: null,
     api: null,
     eventListener(event: CustomEvent<VideoDataChanged>) {
-      if (this.config?.applyOnce) {
-        document.removeEventListener('videodatachange', this.eventListener);
-      }
-
       if (event.detail.name === 'dataloaded') {
+        if (this.config?.applyOnce) {
+          document.removeEventListener('videodatachange', this.eventListener);
+        }
         this.api?.pauseVideo();
         document
           .querySelector<HTMLVideoElement>('video')
@@ -77,6 +76,9 @@ export default createPlugin<
     },
     stop() {
       document.removeEventListener('videodatachange', this.eventListener);
+      document
+        .querySelector<HTMLVideoElement>('video')
+        ?.removeEventListener('timeupdate', this.timeUpdateListener);
     },
     onConfigChange(newConfig) {
       this.config = newConfig;

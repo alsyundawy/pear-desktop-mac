@@ -131,7 +131,7 @@ export class Connection {
   }
 
   disconnect() {
-    if (this._mode === 'disconnected') throw new Error('Already disconnected');
+    if (this._mode === 'disconnected') return;
 
     this._mode = 'disconnected';
     this.getConnections().forEach((conn) =>
@@ -168,9 +168,15 @@ export class Connection {
     after?: ConnectionEventUnion[],
   ) {
     await Promise.all(
-      this.getConnections().map(
-        (conn) => conn.send({ type, payload, after }) ?? Promise.resolve(),
-      ),
+      this.getConnections()
+        .filter((conn) => conn.open)
+        .map(async (conn) => {
+          try {
+            await conn.send({ type, payload, after });
+          } catch {
+            // Peer closed during broadcast
+          }
+        }),
     );
   }
 
@@ -187,13 +193,6 @@ export class Connection {
   /* privates */
   private async registerConnection(conn: DataConnection) {
     return new Promise<DataConnection>((resolve, reject) => {
-      this.peer.once('error', (err) => {
-        reject(err);
-        this.connectionListeners.forEach((listener) => listener());
-
-        this.disconnect();
-      });
-
       conn.on('open', () => {
         this.connections[conn.connectionId] = conn;
         resolve(conn);
@@ -205,6 +204,7 @@ export class Connection {
             typeof data !== 'object' ||
             !('type' in data) ||
             !('payload' in data) ||
+            typeof data.type !== 'string' ||
             !data.type
           ) {
             console.warn('Music Together: Invalid data', data);

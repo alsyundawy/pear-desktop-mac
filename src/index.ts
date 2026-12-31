@@ -32,7 +32,7 @@ import { languageResources } from 'virtual:i18n';
 
 import * as config from '@/config';
 
-import { refreshMenu, setApplicationMenu } from '@/menu';
+import { setApplicationMenu } from '@/menu';
 import { fileExists, injectCSS, injectCSSAsFile } from '@/plugins/utils/main';
 import { isTesting } from '@/utils/testing';
 import { setUpTray } from '@/tray';
@@ -190,6 +190,106 @@ ipcMain.handle('peard:get-main-plugin-names', async () =>
   Object.keys(await mainPlugins()),
 );
 
+// Load renderer script once in production; cache CSS stylesheets so mdui/mdui.css
+// and other emitted stylesheets actually load in packaged builds.
+let cachedProductionRenderer: {
+  fileUrl: string;
+  script: string;
+  cssList: string[];
+} | null = null;
+
+function loadProductionRenderer(): typeof cachedProductionRenderer {
+  if (cachedProductionRenderer) {
+    return cachedProductionRenderer;
+  }
+  const rendererPath = path.join(__dirname, '..', 'renderer');
+  const indexPath = path.join(rendererPath, 'index.html');
+  if (!fs.existsSync(indexPath)) {
+    return null;
+  }
+  const indexHTML = parse(fs.readFileSync(indexPath, 'utf-8'));
+  const scriptSrc = indexHTML.querySelector('script');
+  const srcAttr = scriptSrc?.getAttribute('src');
+  if (!srcAttr) {
+    return null;
+  }
+  const scriptPath = path.join(rendererPath, srcAttr);
+  const scriptString = fs.readFileSync(scriptPath, 'utf-8');
+  const cssList: string[] = [];
+  for (const link of indexHTML.querySelectorAll('link[rel="stylesheet"]')) {
+    const href = link.getAttribute('href');
+    if (!href) continue;
+    const cssPath = path.join(rendererPath, href);
+    try {
+      cssList.push(fs.readFileSync(cssPath, 'utf-8'));
+    } catch {
+      // Ignore missing stylesheet asset
+    }
+  }
+  cachedProductionRenderer = {
+    fileUrl: url.pathToFileURL(scriptPath).toString(),
+    script: `${scriptString};0`,
+    cssList,
+  };
+  return cachedProductionRenderer;
+}
+
+const ALLOWED_YTM_ORIGINS = new Set([
+  'https://music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com',
+  'https://www.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com',
+  'https://\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com',
+  'https://consent.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com',
+  'https://accounts.google.com',
+  'https://myaccount.google.com',
+]);
+
+const isAllowedNavigationUrl = (rawUrl: string): boolean => {
+  try {
+    const parsed = new URL(rawUrl);
+    if (ALLOWED_YTM_ORIGINS.has(parsed.origin)) return true;
+    return (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname.endsWith(
+        '.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com',
+      ) ||
+        parsed.hostname.endsWith('.google.com') ||
+        parsed.hostname === 'youtu.be')
+    );
+  } catch {
+    return false;
+  }
+};
+
+const isYouTubeOrGoogleHost = (hostname: string): boolean =>
+  hostname === '\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com' ||
+  hostname.endsWith('.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com') ||
+  hostname === 'google.com' ||
+  hostname.endsWith('.google.com') ||
+  hostname === 'googlevideo.com' ||
+  hostname.endsWith('.googlevideo.com') ||
+  hostname === 'googleusercontent.com' ||
+  hostname.endsWith('.googleusercontent.com') ||
+  hostname === 'ytimg.com' ||
+  hostname.endsWith('.ytimg.com') ||
+  hostname === 'gstatic.com' ||
+  hostname.endsWith('.gstatic.com');
+
+const getSafeStartUrl = (): string => {
+  if (!config.get('options.resumeOnStart')) {
+    return config.defaultConfig.url;
+  }
+  const candidate = config.get('url');
+  return isAllowedNavigationUrl(candidate)
+    ? candidate
+    : config.defaultConfig.url;
+};
+
+let isAppHookInitialized = false;
+let isCspListenerInstalled = false;
+let isAppControlsInstalled = false;
+let isRenderProcessGoneInstalled = false;
+let configWatchUnsubscribe: (() => void) | undefined;
+
 const handlePluginConfigChange = (
   id: string,
   newPluginConfig: unknown,
@@ -197,32 +297,41 @@ const handlePluginConfigChange = (
   allPluginStubs: Awaited<ReturnType<typeof allPlugins>>,
   win: BrowserWindow,
 ) => {
+  if (!Object.hasOwn(allPluginStubs, id)) {
+    return;
+  }
   if (deepEqual(oldPluginConfig, newPluginConfig)) {
     return;
   }
 
-  const oldConfig = oldPluginConfig as PluginConfig;
-  const pluginConfig = deepmerge(
-    allPluginStubs[id].config ?? { enabled: false },
-    (newPluginConfig ?? {}) as PluginConfig,
-  ) as PluginConfig;
+  const oldConfig = oldPluginConfig as PluginConfig | undefined;
+  const stub = allPluginStubs[id];
+  const mergedPluginConfig: unknown = deepmerge(
+    stub.config ?? { enabled: false },
+    (newPluginConfig ?? {}) as Record<string, unknown>,
+  );
+  const pluginConfig = mergedPluginConfig as PluginConfig;
 
   if (pluginConfig.enabled !== oldConfig?.enabled) {
     if (pluginConfig.enabled) {
-      win.webContents.send('plugin:enable', id);
+      if (!win.isDestroyed()) {
+        win.webContents.send('plugin:enable', id);
+      }
       ipcMain.emit('plugin:enable', id);
       forceLoadMainPlugin(id, win).catch((err: unknown) => {
         console.error(LoggerPrefix, `Failed to load plugin ${id}:`, err);
       });
     } else {
-      win.webContents.send('plugin:unload', id);
+      if (!win.isDestroyed()) {
+        win.webContents.send('plugin:unload', id);
+      }
       ipcMain.emit('plugin:unload', id);
       forceUnloadMainPlugin(id, win).catch((err: unknown) => {
         console.error(LoggerPrefix, `Failed to unload plugin ${id}:`, err);
       });
     }
 
-    if (allPluginStubs[id]?.restartNeeded) {
+    if (stub?.restartNeeded) {
       showNeedToRestartDialog(id).catch((err: unknown) => {
         console.error(
           LoggerPrefix,
@@ -250,25 +359,54 @@ const handlePluginConfigChange = (
     );
   }
 
-  win.webContents.send('config-changed', id, pluginConfig);
+  if (!win.isDestroyed()) {
+    win.webContents.send('config-changed', id, pluginConfig);
+  }
 };
 
-const initHook = async (win: BrowserWindow) => {
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const SAFE_PLUGIN_ID_RE = /^[a-z0-9-]+$/;
+
+const initHook = async () => {
   const allPluginStubs = await allPlugins();
 
-  ipcMain.handle(
-    'peard:get-config',
-    (_, id: string) =>
-      deepmerge(
+  if (!isAppHookInitialized) {
+    isAppHookInitialized = true;
+
+    ipcMain.handle('peard:get-config', (_, id: unknown) => {
+      if (
+        typeof id !== 'string' ||
+        !SAFE_PLUGIN_ID_RE.test(id) ||
+        !Object.hasOwn(allPluginStubs, id)
+      ) {
+        return { enabled: false };
+      }
+      return deepmerge(
         allPluginStubs[id].config ?? { enabled: false },
         config.get(`plugins.${id}`) ?? {},
-      ) as PluginConfig,
-  );
-  ipcMain.handle('peard:set-config', (_, name: string, obj: object) =>
-    config.setPartial(`plugins.${name}`, obj, allPluginStubs[name].config),
-  );
+      ) as PluginConfig;
+    });
 
-  config.watch((newValue, oldValue) => {
+    ipcMain.handle('peard:set-config', (_, name: unknown, obj: unknown) => {
+      if (
+        typeof name !== 'string' ||
+        !SAFE_PLUGIN_ID_RE.test(name) ||
+        !Object.hasOwn(allPluginStubs, name) ||
+        !isPlainObject(obj)
+      ) {
+        return;
+      }
+      config.setPartial(`plugins.${name}`, obj, allPluginStubs[name].config);
+    });
+  }
+
+  configWatchUnsubscribe?.();
+  configWatchUnsubscribe = config.watch((newValue, oldValue) => {
+    const targetWin = mainWindow;
+    if (!targetWin || targetWin.isDestroyed()) return;
+
     const newPluginConfigList = (newValue?.plugins ?? {}) as Record<
       string,
       unknown
@@ -278,13 +416,17 @@ const initHook = async (win: BrowserWindow) => {
       unknown
     >;
 
-    Object.entries(newPluginConfigList).forEach(([id, newPluginConfig]) => {
+    const allIds = new Set([
+      ...Object.keys(newPluginConfigList),
+      ...Object.keys(oldPluginConfigList),
+    ]);
+    allIds.forEach((id) => {
       handlePluginConfigChange(
         id,
-        newPluginConfig,
+        newPluginConfigList[id],
         oldPluginConfigList[id],
         allPluginStubs,
-        win,
+        targetWin,
       );
     });
   });
@@ -332,10 +474,24 @@ function initTheme(win: BrowserWindow) {
   injectCSS(win.webContents, musicPlayerCss).catch((err: unknown) => {
     console.error(LoggerPrefix, 'Failed to inject player CSS:', err);
   });
+  // Load emitted renderer CSS (e.g., mdui/mdui.css design tokens) in production builds
+  if (cachedProductionRenderer?.cssList.length) {
+    for (const cssContent of cachedProductionRenderer.cssList) {
+      injectCSS(win.webContents, cssContent).catch((err: unknown) => {
+        console.error(LoggerPrefix, 'Failed to inject renderer CSS:', err);
+      });
+    }
+  }
   // Load user CSS
   const themes: string[] = config.get('options.themes');
   if (Array.isArray(themes)) {
     for (const cssFile of themes) {
+      if (
+        typeof cssFile !== 'string' ||
+        !cssFile.toLowerCase().endsWith('.css')
+      ) {
+        continue;
+      }
       fileExists(
         cssFile,
         () => {
@@ -470,7 +626,7 @@ async function createMainWindow() {
 
   const win = new BrowserWindow(electronWindowSettings);
 
-  await initHook(win);
+  await initHook();
   initTheme(win);
 
   await loadAllMainPlugins(win);
@@ -487,9 +643,7 @@ async function createMainWindow() {
     win.setAlwaysOnTop(true);
   }
 
-  const urlToLoad = config.get('options.resumeOnStart')
-    ? config.get('url')
-    : config.defaultConfig.url;
+  const urlToLoad = getSafeStartUrl();
   win.on('closed', onClosed);
 
   win.on('move', () => {
@@ -539,9 +693,14 @@ async function createMainWindow() {
     }, 600);
   }
 
-  app.on('render-process-gone', (_event, _webContents, details) => {
-    showUnresponsiveDialog(win, details);
-  });
+  if (!isRenderProcessGoneInstalled) {
+    isRenderProcessGoneInstalled = true;
+    app.on('render-process-gone', (_event, _webContents, details) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        showUnresponsiveDialog(mainWindow, details);
+      }
+    });
+  }
 
   win.once('ready-to-show', () => {
     if (config.get('options.appVisible')) {
@@ -554,10 +713,12 @@ async function createMainWindow() {
   // them for the whole session.
   let hiddenCacheTimer: NodeJS.Timeout | undefined;
   win.on('hide', () => {
-    hiddenCacheTimer = setTimeout(
-      () => win.webContents.send('peard:clear-cache'),
-      60_000,
-    );
+    if (hiddenCacheTimer) clearTimeout(hiddenCacheTimer);
+    hiddenCacheTimer = setTimeout(() => {
+      if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+        win.webContents.send('peard:clear-cache');
+      }
+    }, 60_000);
   });
   win.on('show', () => {
     if (!hiddenCacheTimer) return;
@@ -566,9 +727,48 @@ async function createMainWindow() {
   });
   win.on('closed', () => {
     if (hiddenCacheTimer) clearTimeout(hiddenCacheTimer);
+    for (const key of Object.keys(savedTimeouts)) {
+      if (savedTimeouts[key]) {
+        clearTimeout(savedTimeouts[key]);
+        savedTimeouts[key] = undefined;
+      }
+    }
   });
 
-  removeContentSecurityPolicy();
+  if (!isCspListenerInstalled) {
+    isCspListenerInstalled = true;
+    removeContentSecurityPolicy();
+  }
+
+  win.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
+    if (isAllowedNavigationUrl(targetUrl)) {
+      return { action: 'allow' };
+    }
+    try {
+      const parsed = new URL(targetUrl);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        void shell.openExternal(parsed.toString()).catch(() => {});
+      }
+    } catch {
+      // Ignore malformed popup URLs
+    }
+    return { action: 'deny' };
+  });
+
+  win.webContents.on('will-navigate', (event, targetUrl) => {
+    if (isAllowedNavigationUrl(targetUrl)) {
+      return;
+    }
+    event.preventDefault();
+    try {
+      const parsed = new URL(targetUrl);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        void shell.openExternal(parsed.toString()).catch(() => {});
+      }
+    } catch {
+      // Ignore malformed navigation URLs
+    }
+  });
 
   win.webContents.on('dom-ready', () => {
     if (useInlineMenu && is.windows()) {
@@ -611,16 +811,14 @@ async function createMainWindow() {
   return win;
 }
 
-app.once('browser-window-created', (_event, win) => {
+app.on('browser-window-created', (_event, win) => {
   if (config.get('options.overrideUserAgent')) {
-    // User agents are from https://developers.whatismybrowser.com/useragents/explore/
     const originalUserAgent = win.webContents.userAgent;
+    const chromeVersion = process.versions.chrome || '140.0.0.0';
     const userAgents = {
-      mac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.6723.152 Safari/537.36',
-      windows:
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.6723.152 Safari/537.36',
-      linux:
-        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.6723.152 Safari/537.36',
+      mac: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVersion} Safari/537.36`,
+      windows: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVersion} Safari/537.36`,
+      linux: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVersion} Safari/537.36`,
     };
 
     let updatedUserAgent = userAgents.linux;
@@ -655,7 +853,10 @@ app.once('browser-window-created', (_event, win) => {
   }
 
   setupSongInfo(win);
-  setupAppControls();
+  if (!isAppControlsInstalled) {
+    isAppControlsInstalled = true;
+    setupAppControls();
+  }
 
   win.webContents.on(
     'did-fail-load',
@@ -698,6 +899,7 @@ app.once('browser-window-created', (_event, win) => {
         validatedHostname.endsWith('.doubleclick.net');
 
       if (
+        isMainFrame &&
         errorCode !== -3 &&
         // Workaround for #2435
         !isDoubleClick
@@ -762,7 +964,7 @@ function setupAboutPanel() {
 function setupCacheReset() {
   if (config.get('options.autoResetAppCache')) {
     // Clear cache after 20s
-    const clearCacheTimeout = setTimeout(() => {
+    setTimeout(() => {
       if (is.dev()) {
         console.log(
           LoggerPrefix,
@@ -771,7 +973,6 @@ function setupCacheReset() {
       }
 
       session.defaultSession.clearCache().catch(() => {});
-      clearTimeout(clearCacheTimeout);
     }, 20_000);
   }
 }
@@ -832,9 +1033,8 @@ function setupAutoUpdates() {
     owner: 'alsyundawy',
     repo: 'pear-desktop-mac',
   });
-  const updateTimeout = setTimeout(() => {
+  setTimeout(() => {
     autoUpdater.checkForUpdatesAndNotify().catch(() => {});
-    clearTimeout(updateTimeout);
   }, 2000);
   autoUpdater.on('update-available', async () => {
     const downloadLink =
@@ -900,15 +1100,22 @@ app
       // Inject index.html file as string using insertAdjacentHTML
       // In dev mode, get string from process.env.VITE_DEV_SERVER_URL, else use fs.readFileSync
       if (is.dev() && process.env.ELECTRON_RENDERER_URL) {
+        const safePrefix = JSON.stringify(LoggerPrefix);
+        const safeViteUrl = JSON.stringify(
+          `${process.env.ELECTRON_RENDERER_URL}/@vite/client`,
+        );
+        const safeRendererUrl = JSON.stringify(
+          `${process.env.ELECTRON_RENDERER_URL}/renderer.ts`,
+        );
         // HACK: to make vite work with electron renderer (supports hot reload)
         event.returnValue = [
           null,
           `
-        console.log('${LoggerPrefix}', 'Loading vite from dev server');
+        console.log(${safePrefix}, 'Loading vite from dev server');
         (async () => {
           await new Promise((resolve) => {
             if (document.readyState === 'loading') {
-              console.log('${LoggerPrefix}', 'Waiting for DOM to load');
+              console.log(${safePrefix}, 'Waiting for DOM to load');
               document.addEventListener('DOMContentLoaded', () => resolve(), { once: true });
             } else {
               resolve();
@@ -916,10 +1123,10 @@ app
           });
           const viteScript = document.createElement('script');
           viteScript.type = 'module';
-          viteScript.src = '${process.env.ELECTRON_RENDERER_URL}/@vite/client';
+          viteScript.src = ${safeViteUrl};
           const rendererScript = document.createElement('script');
           rendererScript.type = 'module';
-          rendererScript.src = '${process.env.ELECTRON_RENDERER_URL}/renderer.ts';
+          rendererScript.src = ${safeRendererUrl};
           document.body.appendChild(viteScript);
           document.body.appendChild(rendererScript);
         })();
@@ -927,26 +1134,20 @@ app
       `,
         ];
       } else {
-        const rendererPath = path.join(__dirname, '..', 'renderer');
-        const indexHTML = parse(
-          fs.readFileSync(path.join(rendererPath, 'index.html'), 'utf-8'),
-        );
-        const scriptSrc = indexHTML.querySelector('script')!;
-        const scriptPath = path.join(
-          rendererPath,
-          scriptSrc.getAttribute('src')!,
-        );
-        const scriptString = fs.readFileSync(scriptPath, 'utf-8');
-        event.returnValue = [
-          url.pathToFileURL(scriptPath).toString(),
-          scriptString + ';0',
-        ];
+        const renderer = loadProductionRenderer();
+        event.returnValue = renderer
+          ? [renderer.fileUrl, renderer.script]
+          : [null, '0'];
       }
     });
 
+    // Preload production renderer CSS list before creating window so initTheme injects mdui.css
+    if (!(is.dev() && process.env.ELECTRON_RENDERER_URL)) {
+      loadProductionRenderer();
+    }
+
     mainWindow = await createMainWindow();
     await setApplicationMenu(mainWindow);
-    await refreshMenu(mainWindow);
     setUpTray(app, mainWindow);
 
     setupProtocolHandler(mainWindow);
@@ -964,9 +1165,17 @@ app
           );
         }
 
-        const splited = decodeURIComponent(command).split(' ');
-
-        handleProtocol(splited.shift()!, ...splited);
+        let decodedCommand = command;
+        try {
+          decodedCommand = decodeURIComponent(command);
+        } catch {
+          return;
+        }
+        const splited = decodedCommand.split(' ').filter(Boolean);
+        const cmd = splited.shift();
+        if (cmd) {
+          handleProtocol(cmd, ...splited);
+        }
         return;
       }
 
@@ -1020,11 +1229,12 @@ app
     });
 
     if (is.macOS() || config.get('options.tray')) {
-      mainWindow.on('close', (event) => {
+      const initialWin = mainWindow;
+      initialWin.on('close', (event) => {
         // Hide the window instead of quitting (quit is available in tray options)
-        if (!forceQuit) {
+        if (!forceQuit && !initialWin.isDestroyed()) {
           event.preventDefault();
-          mainWindow!.hide();
+          initialWin.hide();
         }
       });
     }
@@ -1083,26 +1293,33 @@ function removeContentSecurityPolicy(
   betterSession.webRequest.onHeadersReceived((details, callback) => {
     details.responseHeaders ??= {};
 
-    // Guard against malformed request URLs that would throw in the URL constructor
-    let requestProtocol = '';
+    let requestUrl: URL;
     try {
-      requestProtocol = new URL(details.url).protocol;
+      requestUrl = new URL(details.url);
     } catch {
       callback({ cancel: false, responseHeaders: details.responseHeaders });
       return;
     }
 
-    if (requestProtocol === 'https:') {
-      // Remove the content security policy
-      delete details.responseHeaders['content-security-policy-report-only'];
-      delete details.responseHeaders['Content-Security-Policy-Report-Only'];
-      delete details.responseHeaders['content-security-policy'];
-      delete details.responseHeaders['Content-Security-Policy'];
+    if (
+      requestUrl.protocol === 'https:' &&
+      isYouTubeOrGoogleHost(requestUrl.hostname)
+    ) {
+      // Remove CSP headers case-insensitively on YouTube/Google origins only
+      for (const headerName of Object.keys(details.responseHeaders)) {
+        const lower = headerName.toLowerCase();
+        if (
+          lower === 'content-security-policy' ||
+          lower === 'content-security-policy-report-only'
+        ) {
+          delete details.responseHeaders[headerName];
+        }
+      }
 
-      if (
-        !details.responseHeaders['access-control-allow-origin'] &&
-        !details.responseHeaders['Access-Control-Allow-Origin']
-      ) {
+      const hasAcao = Object.keys(details.responseHeaders).some(
+        (key) => key.toLowerCase() === 'access-control-allow-origin',
+      );
+      if (!hasAcao) {
         details.responseHeaders['access-control-allow-origin'] = [
           'https://music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com',
         ];
@@ -1112,19 +1329,36 @@ function removeContentSecurityPolicy(
     callback({ cancel: false, responseHeaders: details.responseHeaders });
   });
 
-  // When multiple listeners are defined, apply them all
+  // When multiple listeners are defined, apply them all while merging responseHeaders
   betterSession.webRequest.setResolver(
     'onHeadersReceived',
     async (listeners) => {
-      return listeners.reduce(
+      return listeners.reduce<
+        Promise<Electron.HeadersReceivedResponse & { cancel?: boolean }>
+      >(
         async (accumulator, listener) => {
           const acc = await accumulator;
           if (acc.cancel) {
             return acc;
           }
 
-          const result = await listener.apply();
-          return { ...acc, ...result };
+          const rawResult: unknown = await listener.apply();
+          const result =
+            rawResult && typeof rawResult === 'object'
+              ? (rawResult as Electron.HeadersReceivedResponse)
+              : undefined;
+          if (!result) {
+            return acc;
+          }
+          const mergedHeaders =
+            acc.responseHeaders || result.responseHeaders
+              ? { ...acc.responseHeaders, ...result.responseHeaders }
+              : undefined;
+          return {
+            ...acc,
+            ...result,
+            ...(mergedHeaders ? { responseHeaders: mergedHeaders } : {}),
+          };
         },
         Promise.resolve({ cancel: false }),
       );

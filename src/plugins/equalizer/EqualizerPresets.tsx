@@ -16,7 +16,7 @@ import {
   type EqualizerBand,
   type UserPreset,
 } from './config';
-import { defaultPresets, type Preset } from './presets';
+import { defaultPresets } from './presets';
 import style from './style.css?inline';
 
 import type { CustomFieldContext } from '@/types/settings';
@@ -90,7 +90,7 @@ export const EqualizerPresets = (props: { ctx: CustomFieldContext }) => {
     const id = activePreset();
     const profile =
       id === 'flat' || id === 'bass-booster'
-        ? builtInProfile(id as Preset)
+        ? builtInProfile(id)
         : userPresets().find((preset) => preset.id === id);
     return profile ? !profilesMatch(currentProfile(), profile) : false;
   };
@@ -137,7 +137,7 @@ export const EqualizerPresets = (props: { ctx: CustomFieldContext }) => {
   const choosePreset = (id: string) => {
     if (!id || id === 'custom') return;
     if (id === 'flat' || id === 'bass-booster') {
-      applyProfile(id, builtInProfile(id as Preset));
+      applyProfile(id, builtInProfile(id));
       return;
     }
     const preset = userPresets().find((item) => item.id === id);

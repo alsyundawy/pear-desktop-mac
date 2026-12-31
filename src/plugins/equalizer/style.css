@@ -156,6 +156,25 @@
   }
 }
 
+@media (max-width: 420px) {
+  .sui-eq__control {
+    flex-wrap: wrap;
+  }
+
+  .sui-eq__control > span {
+    width: 100%;
+  }
+
+  .sui-eq__number {
+    max-width: 100%;
+  }
+}
+
+.sui-eq-presets__import:focus-within {
+  outline: 2px solid var(--sui-primary, #fff);
+  outline-offset: 2px;
+}
+
 .sui-eq-presets {
   display: flex;
   flex-direction: column;

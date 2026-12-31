@@ -51,50 +51,50 @@ const getHeaderPayload = (() => {
 
   return () => {
     payload ??= {
-        title: {
-          runs: [
-            {
-              text: t('plugins.music-together.internal.track-source'),
-            },
-          ],
-        },
-        subtitle: {
-          runs: [
-            {
-              text: t('plugins.music-together.name'),
-            },
-          ],
-        },
-        buttons: [
+      title: {
+        runs: [
           {
-            chipCloudChipRenderer: {
-              style: {
-                styleType: 'STYLE_TRANSPARENT',
-              },
-              text: {
-                runs: [
-                  {
-                    text: t('plugins.music-together.internal.save'),
-                  },
-                ],
-              },
-              navigationEndpoint: {
-                saveQueueToPlaylistCommand: {},
-              },
-              icon: {
-                iconType: 'ADD_TO_PLAYLIST',
-              },
-              accessibilityData: {
-                accessibilityData: {
-                  label: t('plugins.music-together.internal.save'),
-                },
-              },
-              isSelected: false,
-              uniqueId: t('plugins.music-together.internal.save'),
-            },
+            text: t('plugins.music-together.internal.track-source'),
           },
         ],
-      };
+      },
+      subtitle: {
+        runs: [
+          {
+            text: t('plugins.music-together.name'),
+          },
+        ],
+      },
+      buttons: [
+        {
+          chipCloudChipRenderer: {
+            style: {
+              styleType: 'STYLE_TRANSPARENT',
+            },
+            text: {
+              runs: [
+                {
+                  text: t('plugins.music-together.internal.save'),
+                },
+              ],
+            },
+            navigationEndpoint: {
+              saveQueueToPlaylistCommand: {},
+            },
+            icon: {
+              iconType: 'ADD_TO_PLAYLIST',
+            },
+            accessibilityData: {
+              accessibilityData: {
+                label: t('plugins.music-together.internal.save'),
+              },
+            },
+            isSelected: false,
+            uniqueId: t('plugins.music-together.internal.save'),
+          },
+        },
+      ],
+    };
 
     return payload;
   };

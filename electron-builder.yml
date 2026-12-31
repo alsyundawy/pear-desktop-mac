@@ -4,6 +4,8 @@ files:
   - '!*'
   - dist
   - assets
+  - '!assets/pear-desktop-banner.jpg'
+  - '!assets/mdui.css'
   - license
   - '!node_modules'
   - node_modules/custom-electron-prompt/**

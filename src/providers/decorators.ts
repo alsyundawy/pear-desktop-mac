@@ -89,13 +89,16 @@ export function retry<T extends (...params: unknown[]) => Promise<unknown>>(
   { retries = 3, delay = 1000 } = {},
 ) {
   return async (...args: unknown[]) => {
+    let remaining = retries;
     let latestError: unknown;
-    while (retries > 0) {
+    while (remaining > 0) {
       try {
         return await fn(...args);
       } catch (error) {
-        retries--;
-        await new Promise((resolve) => setTimeout(resolve, delay));
+        remaining--;
+        if (remaining > 0) {
+          await new Promise((resolve) => setTimeout(resolve, delay));
+        }
         latestError = error;
       }
     }

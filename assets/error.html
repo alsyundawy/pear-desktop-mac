@@ -6,21 +6,37 @@
     <meta name="description" content="Cannot load Pear Desktop error notification page" />
     <title>Cannot load Pear Desktop</title>
     <style>
+      :root {
+        color-scheme: dark;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
       body {
         background: #000;
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: max(16px, env(safe-area-inset-top))
+          max(16px, env(safe-area-inset-right))
+          max(16px, env(safe-area-inset-bottom))
+          max(16px, env(safe-area-inset-left));
       }
 
       .container {
+        width: min(100%, 480px);
         margin: 0;
         font-family: Roboto, Arial, sans-serif;
-        font-size: 20px;
+        font-size: clamp(16px, 2.5vw, 20px);
         font-weight: 500;
-        color: rgba(255, 255, 255, 0.5);
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        margin-right: -50%;
-        transform: translate(-50%, -50%);
+        line-height: 1.5;
+        color: rgba(255, 255, 255, 0.72);
         text-align: center;
       }
 
@@ -29,26 +45,58 @@
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        color: white;
+        color: #fff;
         font: inherit;
         text-transform: uppercase;
         text-decoration: none;
-        border-radius: 2px;
+        border-radius: 4px;
         font-size: 16px;
-        font-weight: normal;
+        font-weight: 500;
         text-align: center;
-        padding: 8px 22px;
-        display: inline-block;
+        min-height: 44px;
+        padding: 10px 24px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         border: none;
         cursor: pointer;
+        transition: background-color 150ms ease;
+      }
+
+      .button:hover {
+        background: #1a73e8;
+      }
+
+      .button:active {
+        background: #0549a6;
+      }
+
+      .button:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 2px;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .button {
+          transition: none;
+        }
       }
     </style>
   </head>
 
   <body>
-    <div class="container">
+    <main class="container">
       <p>Cannot load Pear Desktop… Internet disconnected?</p>
-      <button type="button" class="button" onclick="reload()">Retry</button>
-    </div>
+      <button type="button" class="button" id="retry-button">Retry</button>
+    </main>
+    <script>
+      document.getElementById('retry-button')?.addEventListener('click', () => {
+        if (typeof window.reload === 'function') {
+          window.reload();
+        } else {
+          window.location.reload();
+        }
+      });
+    </script>
   </body>
 </html>

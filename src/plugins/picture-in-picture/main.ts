@@ -89,11 +89,10 @@ export const onMainLoad = async ({
     event: Electron.Event,
     input: Electron.Input,
   ) => {
+    if (input.type !== 'keyDown') return;
     const key = input.key.toLowerCase();
 
-    if (key === 'f') {
-      event.preventDefault();
-    } else if (key === 'escape') {
+    if (key === 'escape') {
       togglePiP();
       event.preventDefault();
     }

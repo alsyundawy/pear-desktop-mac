@@ -264,26 +264,28 @@ const resetSegments = (): void => {
   hideHoverLabel();
 };
 
+const defaultConfig: SponsorBlockPluginConfig = {
+  enabled: false,
+  apiURL: 'https://sponsor.ajay.app',
+  categories: [
+    'sponsor',
+    'intro',
+    'outro',
+    'interaction',
+    'selfpromo',
+    'music_offtopic',
+    'preview',
+    'filler',
+  ],
+  showSegmentsOnProgressBar: false,
+};
+
 export default createPlugin({
   name: () => t('plugins.sponsorblock.name'),
   description: () => t('plugins.sponsorblock.description'),
   restartNeeded: false,
   stylesheets: [style],
-  config: {
-    enabled: false,
-    apiURL: 'https://sponsor.ajay.app',
-    categories: [
-      'sponsor',
-      'intro',
-      'outro',
-      'interaction',
-      'selfpromo',
-      'music_offtopic',
-      'preview',
-      'filler',
-    ],
-    showSegmentsOnProgressBar: false,
-  } as SponsorBlockPluginConfig,
+  config: defaultConfig,
   menu: async ({ getConfig, setConfig }): Promise<MenuTemplate> => {
     const config = await getConfig();
 
@@ -437,7 +439,10 @@ export default createPlugin({
 
       if (activeVideo) {
         activeVideo.removeEventListener('timeupdate', timeUpdateListener);
-        activeVideo.removeEventListener('durationchange', durationChangeListener);
+        activeVideo.removeEventListener(
+          'durationchange',
+          durationChangeListener,
+        );
         activeVideo.removeEventListener('emptied', resetSegments);
         activeVideo = null;
       }

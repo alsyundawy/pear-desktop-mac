@@ -32,7 +32,7 @@ export const PlaybackSpeedSlider = (props: PlaybackSpeedSliderProps) => (
         onWheel={(e) => props.onWheel?.(e)}
         role="slider"
         step="0.125"
-        style={{ 'display': 'inherit !important' }}
+        style={{ 'display': 'inherit' }}
         tabindex="0"
         title={props.title}
         value={props.speed}
@@ -44,12 +44,12 @@ export const PlaybackSpeedSlider = (props: PlaybackSpeedSliderProps) => (
               aria-hidden="true"
               aria-valuemax="2"
               aria-valuemin="0"
-              aria-valuenow="1"
+              aria-valuenow={props.speed}
               class="style-scope tp-yt-paper-slider"
               id="sliderBar"
               role="progressbar"
               style={{ 'touch-action': 'none' }}
-              value="1"
+              value={props.speed}
             >
               <div
                 class="style-scope tp-yt-paper-progress"
@@ -64,7 +64,9 @@ export const PlaybackSpeedSlider = (props: PlaybackSpeedSliderProps) => (
                 <div
                   class="style-scope tp-yt-paper-progress"
                   id="primaryProgress"
-                  style={{ 'transform': 'scaleX(0.5)' }}
+                  style={{
+                    'transform': `scaleX(${Math.min(1, Math.max(0, props.speed / 2))})`,
+                  }}
                 />
               </div>
             </tp-yt-paper-progress>
@@ -72,11 +74,16 @@ export const PlaybackSpeedSlider = (props: PlaybackSpeedSliderProps) => (
           <div
             class="slider-knob style-scope tp-yt-paper-slider"
             id="sliderKnob"
-            style={{ 'left': '50%', 'touch-action': 'none' }}
+            style={{
+              'left': `${Math.min(100, Math.max(0, props.speed * 50))}%`,
+              'touch-action': 'none',
+            }}
           >
             <input
+              aria-label={props.title}
               class="slider-knob-inner style-scope tp-yt-paper-slider"
-              value={1}
+              readOnly
+              value={props.speed}
             />
           </div>
         </div>

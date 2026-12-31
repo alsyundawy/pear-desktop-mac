@@ -213,7 +213,15 @@ class MusixMatchAPI {
     );
   }
 
-  public async reinit() {
+  public async reinit(force = false) {
+    if (force) {
+      this.cookie = 'x-mxm-user-id=';
+      this.token = null;
+      localStorage.removeItem(this.key);
+      this.initPromise = this.init();
+      await this.initPromise;
+      return;
+    }
     if (this.initPromise) {
       const [{ status }] = await Promise.allSettled([this.initPromise]);
       if (status === 'rejected') {
@@ -236,7 +244,7 @@ class MusixMatchAPI {
         ? z.infer<(typeof ResponseSchema)[T]>
         : unknown;
     },
-  >(endpoint: T, params: Params[T]): Promise<R> {
+  >(endpoint: T, params: Params[T], retriesRemaining = 1): Promise<R> {
     await this.ensureInitialized();
     if (!this.token) throw new Error('Token not initialized');
 
@@ -257,7 +265,10 @@ class MusixMatchAPI {
       ([key]) => key.toLowerCase() === 'set-cookie',
     );
     if (setCookie) {
-      this.cookie = setCookie[1];
+      const pair = setCookie[1].split(';')[0]?.trim();
+      if (pair && pair.includes('=')) {
+        this.cookie = pair;
+      }
     }
 
     const response = JSON.parse(json);
@@ -269,8 +280,11 @@ class MusixMatchAPI {
       'status_code' in response.message.header && typeof response.message.header.status_code === 'number' &&
       response.message.header.status_code === 401
     ) {
-      await this.reinit();
-      return this.query(endpoint, params);
+      if (retriesRemaining <= 0) {
+        throw new Error('MusixMatch authentication failed after retry');
+      }
+      await this.reinit(true);
+      return this.query(endpoint, params, retriesRemaining - 1);
     }
 
     const parsed = z

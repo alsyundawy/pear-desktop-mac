@@ -228,6 +228,20 @@ export default createPlugin<
             break;
           }
           case 'SET_INDEX': {
+            if (conn && this.permission === 'host-only') {
+              await this.connection?.broadcast('SYNC_QUEUE', {
+                videoList: this.queue?.videoList ?? [],
+              });
+              return;
+            }
+            if (
+              typeof event.payload?.index !== 'number' ||
+              !Number.isInteger(event.payload.index) ||
+              event.payload.index < 0
+            ) {
+              return;
+            }
+
             this.queue?.setIndex(event.payload.index);
             await this.connection?.broadcast('SET_INDEX', {
               index: event.payload.index,
@@ -658,6 +672,7 @@ export default createPlugin<
       }
 
       this.profiles = {};
+      if (!this.popups) return;
       this.popups.host.setUsers(Object.values(this.profiles));
       this.popups.guest.setUsers(Object.values(this.profiles));
 
@@ -713,12 +728,11 @@ export default createPlugin<
         }
 
         const accountData = renderer.data as RawAccountData;
+        const accountName = accountData?.accountName?.runs?.[0]?.text ?? 'User';
         this.me = {
-          handleId:
-            accountData.channelHandle.runs[0].text ??
-            accountData.accountName.runs[0].text,
-          name: accountData.accountName.runs[0].text,
-          thumbnail: accountData.accountPhoto.thumbnails[0].url,
+          handleId: accountData?.channelHandle?.runs?.[0]?.text ?? accountName,
+          name: accountName,
+          thumbnail: accountData?.accountPhoto?.thumbnails?.[0]?.url ?? '',
         };
 
         if (this.me.thumbnail) {

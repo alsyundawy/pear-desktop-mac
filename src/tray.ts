@@ -44,6 +44,7 @@ export const setTrayOnDoubleClick = (fn: TrayEvent) => {
 };
 
 export const setUpTray = (app: Electron.App, win: Electron.BrowserWindow) => {
+  tray?.destroy();
   if (!config.get('options.tray')) {
     tray = undefined;
     return;
@@ -68,6 +69,11 @@ export const setUpTray = (app: Electron.App, win: Electron.BrowserWindow) => {
       height: 16 * pixelRatio,
     });
 
+  if (is.macOS()) {
+    defaultTrayIcon.setTemplateImage(true);
+    pausedTrayIcon.setTemplateImage(true);
+  }
+
   tray = new Tray(defaultTrayIcon);
 
   tray.setToolTip(
@@ -80,6 +86,7 @@ export const setUpTray = (app: Electron.App, win: Electron.BrowserWindow) => {
   tray.setIgnoreDoubleClickEvents(true);
 
   tray.on('click', () => {
+    if (win.isDestroyed()) return;
     if (config.get('options.trayClickPlayPause')) {
       playPause();
     } else if (win.isVisible()) {
@@ -120,8 +127,8 @@ export const setUpTray = (app: Electron.App, win: Electron.BrowserWindow) => {
     { type: 'separator' },
     {
       label: t('main.tray.restart'),
-      async click() {
-        await restart();
+      click() {
+        restart();
       },
     },
     { type: 'separator' },
@@ -143,12 +150,13 @@ export const setUpTray = (app: Electron.App, win: Electron.BrowserWindow) => {
         return;
       }
 
+      const tooltip = t('main.tray.tooltip.with-song-info', {
+        artist: songInfo.artist,
+        title: songInfo.title,
+        applicationName: APPLICATION_NAME,
+      });
       tray.setToolTip(
-        t('main.tray.tooltip.with-song-info', {
-          artist: songInfo.artist,
-          title: songInfo.title,
-          applicationName: APPLICATION_NAME,
-        }),
+        tooltip.length > 127 ? `${tooltip.slice(0, 124)}...` : tooltip,
       );
 
       tray.setImage(songInfo.isPaused ? pausedTrayIcon : defaultTrayIcon);

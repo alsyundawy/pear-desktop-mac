@@ -30,16 +30,21 @@ const iconButton = cacheNoArgs(
       background: rgba(255, 255, 255, 0.1);
     }
 
+    &:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: -2px;
+    }
+
     &:active {
       scale: 0.9;
     }
   `,
 );
 
-type CollapseIconButtonProps = JSX.HTMLAttributes<HTMLButtonElement>;
+type CollapseIconButtonProps = JSX.ButtonHTMLAttributes<HTMLButtonElement>;
 export const IconButton = (props: CollapseIconButtonProps) => {
   return (
-    <button {...props} class={iconButton()}>
+    <button type="button" {...props} class={iconButton()}>
       {props.children}
     </button>
   );

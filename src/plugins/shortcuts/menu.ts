@@ -59,14 +59,17 @@ export const onMenu = async ({
     );
 
     if (output) {
-      const newConfig = { ...config };
+      const newConfig = {
+        ...config,
+        global: { ...config.global },
+      };
 
       for (const { value, accelerator } of output) {
         newConfig.global[value as keyof ShortcutsPluginConfig['global']] =
           accelerator;
       }
 
-      setConfig(config);
+      setConfig(newConfig);
     }
     // Else -> pressed cancel
   }

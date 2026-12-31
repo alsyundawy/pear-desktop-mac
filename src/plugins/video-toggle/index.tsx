@@ -21,17 +21,19 @@ export type VideoTogglePluginConfig = {
   align: 'left' | 'middle' | 'right';
 };
 
+const defaultConfig: VideoTogglePluginConfig = {
+  enabled: false,
+  hideVideo: false,
+  mode: 'custom',
+  forceHide: false,
+  align: 'left',
+};
+
 export default createPlugin({
   name: () => t('plugins.video-toggle.name'),
   description: () => t('plugins.video-toggle.description'),
   restartNeeded: true,
-  config: {
-    enabled: false,
-    hideVideo: false,
-    mode: 'custom',
-    forceHide: false,
-    align: 'left',
-  } as VideoTogglePluginConfig,
+  config: defaultConfig,
   stylesheets: [buttonSwitcherStyle, forceHideStyle],
   menu: async ({ getConfig, setConfig }): Promise<MenuTemplate> => {
     const config = await getConfig();
@@ -162,7 +164,7 @@ export default createPlugin({
       const moveVolumeHud = (await window.mainConfig.plugins.isEnabled(
         'precise-volume',
       ))
-        ? (preciseVolumeMoveVolumeHud as (_: boolean) => void)
+        ? preciseVolumeMoveVolumeHud
         : () => {};
 
       const player = document.querySelector<
@@ -200,16 +202,18 @@ export default createPlugin({
         }
       };
 
-      const setVideoState = (showVideo: boolean) => {
-        if (this.config) {
-          this.config.hideVideo = !showVideo;
+      const setVideoState = (showVideo: boolean, persist = true) => {
+        if (persist) {
+          if (this.config) {
+            this.config.hideVideo = !showVideo;
+          }
+          window.mainConfig.plugins.setOptions('video-toggle', this.config);
         }
-        window.mainConfig.plugins.setOptions('video-toggle', this.config);
 
         const checkbox = document.querySelector<HTMLInputElement>(
           '.video-switch-button-checkbox',
         ); // custom mode
-        if (checkbox) checkbox.checked = !this.config?.hideVideo;
+        if (checkbox) checkbox.checked = showVideo;
 
         if (player) {
           player.style.margin = showVideo ? '' : 'auto 0px';
@@ -218,11 +222,12 @@ export default createPlugin({
             showVideo ? 'OMV_PREFERRED' : 'ATV_PREFERRED',
           );
 
-          document.querySelector<HTMLElement>(
+          const songVideo = document.querySelector<HTMLElement>(
             '#song-video.ytmusic-player',
-          )!.style.display = showVideo ? 'block' : 'none';
-          document.querySelector<HTMLElement>('#song-image')!.style.display =
-            showVideo ? 'none' : 'block';
+          );
+          const songImage = document.querySelector<HTMLElement>('#song-image');
+          if (songVideo) songVideo.style.display = showVideo ? 'block' : 'none';
+          if (songImage) songImage.style.display = showVideo ? 'none' : 'block';
 
           if (showVideo && video && !video.style.top) {
             video.style.top = `${
@@ -236,11 +241,11 @@ export default createPlugin({
 
       const videoStarted = () => {
         if (
-          api.getPlayerResponse().videoDetails.musicVideoType ===
+          api.getPlayerResponse()?.videoDetails?.musicVideoType ===
           'MUSIC_VIDEO_TYPE_ATV'
         ) {
-          // Video doesn't exist -> switch to song mode
-          setVideoState(false);
+          // Video doesn't exist -> switch to song mode without overwriting user preference
+          setVideoState(false, false);
           // Hide toggle button
           setShowButton(false);
         } else {

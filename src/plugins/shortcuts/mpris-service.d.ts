@@ -39,14 +39,6 @@ declare module '@jellybrick/mpris-service' {
 
   export type LoopStatus = 'None' | 'Track' | 'Playlist';
 
-  export const PLAYBACK_STATUS_PLAYING: 'Playing';
-  export const PLAYBACK_STATUS_PAUSED: 'Paused';
-  export const PLAYBACK_STATUS_STOPPED: 'Stopped';
-
-  export const LOOP_STATUS_NONE: 'None';
-  export const LOOP_STATUS_TRACK: 'Track';
-  export const LOOP_STATUS_PLAYLIST: 'Playlist';
-
   export type Interfaces = 'player' | 'trackList' | 'playlists';
 
   export interface AdditionalPlayerOptions {

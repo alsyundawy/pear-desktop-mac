@@ -32,8 +32,10 @@ export default createPlugin({
   },
   backend({ ipc }) {
     const secToMilisec = (t?: number) =>
-      t ? Math.round(Number(t) * 1e3) : undefined;
-    const previousStatePaused = null;
+      typeof t === 'number' && Number.isFinite(t)
+        ? Math.round(t * 1e3)
+        : undefined;
+    let previousStatePaused: boolean | null = null;
 
     const data: LumiaData = {
       origin:
@@ -41,26 +43,25 @@ export default createPlugin({
       eventType: 'switchSong',
     };
 
-    const post = (data: LumiaData) => {
+    const post = (payload: LumiaData) => {
       const port = 39231;
       const headers = {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
-        'Access-Control-Allow-Headers': '*',
-        'Access-Control-Allow-Origin': '*',
       } as const;
       const url = `http://127.0.0.1:${port}/api/media`;
 
       net
         .fetch(url, {
           method: 'POST',
-          body: JSON.stringify({ token: 'lsmedia_ytmsI7812', data }),
+          body: JSON.stringify({ token: 'lsmedia_ytmsI7812', data: payload }),
           headers,
+          signal: AbortSignal.timeout(3000),
         })
-        .catch((error: { code: number; errno: number }) => {
+        .catch((error: { code?: number; errno?: number } | null) => {
           console.log(
             `Error: '${
-              error.code || error.errno
+              error?.code ?? error?.errno ?? 'unknown'
             }' - when trying to access lumiastream webserver at port ${port}`,
           );
         });
@@ -79,7 +80,10 @@ export default createPlugin({
         data.eventType = 'switchSong';
       } else if (previousStatePaused !== songInfo.isPaused) {
         data.eventType = 'playPause';
+      } else {
+        data.eventType = 'switchSong';
       }
+      previousStatePaused = songInfo.isPaused ?? false;
 
       data.duration = secToMilisec(songInfo.songDuration);
       data.progress = secToMilisec(songInfo.elapsedSeconds);

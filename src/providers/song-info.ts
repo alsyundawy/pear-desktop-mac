@@ -46,12 +46,62 @@ export interface SongInfo {
   tags?: string[];
 }
 
+const ALLOWED_IMAGE_HOST_SUFFIXES = [
+  '.ggpht.com',
+  '.googleusercontent.com',
+  '.ytimg.com',
+  '.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com',
+];
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+const isAllowedImageUrl = (src: string): boolean => {
+  try {
+    const parsed = new URL(src);
+    if (parsed.protocol !== 'https:') return false;
+    return ALLOWED_IMAGE_HOST_SUFFIXES.some(
+      (suffix) =>
+        parsed.hostname === suffix.slice(1) || parsed.hostname.endsWith(suffix),
+    );
+  } catch {
+    return false;
+  }
+};
+
+const isAllowedYtmUrl = (rawUrl: string | undefined): rawUrl is string => {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname ===
+        'music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com' ||
+        parsed.hostname ===
+          'www.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com' ||
+        parsed.hostname === '\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com')
+    );
+  } catch {
+    return false;
+  }
+};
+
 // Grab the native image using the src
 export const getImage = async (src: string): Promise<Electron.NativeImage> => {
-  const result = await net.fetch(src);
-  const output = nativeImage.createFromBuffer(
-    Buffer.from(await result.arrayBuffer()),
-  );
+  if (!isAllowedImageUrl(src)) {
+    return nativeImage.createEmpty();
+  }
+  const result = await net.fetch(src, { signal: AbortSignal.timeout(8000) });
+  if (!result.ok) {
+    return nativeImage.createEmpty();
+  }
+  const contentLength = Number(result.headers.get('content-length') ?? 0);
+  if (contentLength > MAX_IMAGE_BYTES) {
+    return nativeImage.createEmpty();
+  }
+  const buf = Buffer.from(await result.arrayBuffer());
+  if (buf.byteLength > MAX_IMAGE_BYTES) {
+    return nativeImage.createEmpty();
+  }
+  const output = nativeImage.createFromBuffer(buf);
   if (output.isEmpty() && !src.endsWith('.jpg') && src.includes('.jpg')) {
     // Fix hidden webp files (https://github.com/pear-devs/pear-desktop/issues/315)
     return getImage(src.slice(0, src.lastIndexOf('.jpg') + 4));
@@ -93,14 +143,16 @@ const handleData = async (
   if (microformat) {
     songInfo.uploadDate = microformat.uploadDate;
     songInfo.url = microformat.urlCanonical?.split('&')[0];
-    songInfo.playlistId =
-      new URL(microformat.urlCanonical).searchParams.get('list') ?? '';
+    if (isAllowedYtmUrl(microformat.urlCanonical)) {
+      songInfo.playlistId =
+        new URL(microformat.urlCanonical).searchParams.get('list') ?? '';
+      // Used for options.resumeOnStart
+      config.set('url', microformat.urlCanonical);
+    }
     if (microformat.pageOwnerDetails?.externalChannelId) {
       songInfo.artistUrl = `https://music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/channel/${microformat.pageOwnerDetails.externalChannelId}`;
     }
-    // Used for options.resumeOnStart
-    config.set('url', microformat.urlCanonical);
-    songInfo.alternativeTitle = microformat.linkAlternates.find(
+    songInfo.alternativeTitle = microformat.linkAlternates?.find(
       (link) => link.title,
     )?.title;
     songInfo.tags = Array.isArray(microformat.tags) ? microformat.tags : [];
@@ -132,7 +184,8 @@ const handleData = async (
         // HACK: Podcast's participant is not the artist
         if (!config.get('options.usePodcastParticipantAsArtist')) {
           songInfo.artist = cleanupName(
-            data.microformat.microformatDataRenderer.pageOwnerDetails.name,
+            data.microformat?.microformatDataRenderer?.pageOwnerDetails?.name ??
+              songInfo.artist,
           );
         }
         break;
@@ -141,12 +194,13 @@ const handleData = async (
         // HACK: This is a workaround for "podcast" types where "musicVideoType" doesn't exist. Google :facepalm:
         if (
           !config.get('options.usePodcastParticipantAsArtist') &&
-          (data.responseContext.serviceTrackingParams
+          (data.responseContext?.serviceTrackingParams
             ?.at(0)
-            ?.params?.find((it) => it.key === 'ipcc')?.value ?? '1') != '0'
+            ?.params?.find((it) => it.key === 'ipcc')?.value ?? '1') !== '0'
         ) {
           songInfo.artist = cleanupName(
-            data.microformat.microformatDataRenderer.pageOwnerDetails.name,
+            data.microformat?.microformatDataRenderer?.pageOwnerDetails?.name ??
+              songInfo.artist,
           );
         }
         break;
@@ -155,16 +209,27 @@ const handleData = async (
     const thumbnails = videoDetails.thumbnail?.thumbnails;
     songInfo.imageSrc = thumbnails?.at(-1)?.url?.split('?')?.at(0);
 
-    if (
-      songInfo.imageSrc &&
-      !(await net.fetch(songInfo.imageSrc, { method: 'HEAD' })).ok
-    ) {
-      songInfo.imageSrc = thumbnails.at(-1)?.url;
+    if (songInfo.imageSrc && isAllowedImageUrl(songInfo.imageSrc)) {
+      try {
+        const head = await net.fetch(songInfo.imageSrc, {
+          method: 'HEAD',
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!head.ok) {
+          songInfo.imageSrc = thumbnails?.at(-1)?.url;
+        }
+      } catch {
+        songInfo.imageSrc = thumbnails?.at(-1)?.url;
+      }
     }
 
-    if (songInfo.imageSrc) songInfo.image = await getImage(songInfo.imageSrc);
+    if (songInfo.imageSrc) {
+      songInfo.image = await getImage(songInfo.imageSrc);
+    }
 
-    win.webContents.send('peard:update-song-info', songInfo);
+    if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+      win.webContents.send('peard:update-song-info', songInfo);
+    }
   }
 
   return songInfo;
@@ -188,6 +253,20 @@ export const registerCallback = (callback: SongInfoCallback) => {
   callbacks.add(callback);
 };
 
+export const unregisterCallback = (callback: SongInfoCallback) => {
+  callbacks.delete(callback);
+};
+
+const notifyCallbacks = (info: SongInfo, event: SongInfoEvent) => {
+  for (const c of callbacks) {
+    try {
+      c(info, event);
+    } catch (error) {
+      console.error('Error in song-info callback:', error);
+    }
+  }
+};
+
 const registerProvider = (win: BrowserWindow) => {
   const dataMutex = new Mutex();
   let songInfo: SongInfo | null = null;
@@ -202,9 +281,7 @@ const registerProvider = (win: BrowserWindow) => {
     );
 
     if (tempSongInfo) {
-      for (const c of callbacks) {
-        c(tempSongInfo, SongInfoEvent.VideoSrcChanged);
-      }
+      notifyCallbacks(tempSongInfo, SongInfoEvent.VideoSrcChanged);
     }
   });
   ipcMain.on(
@@ -228,9 +305,7 @@ const registerProvider = (win: BrowserWindow) => {
       });
 
       if (tempSongInfo) {
-        for (const c of callbacks) {
-          c(tempSongInfo, SongInfoEvent.PlayOrPaused);
-        }
+        notifyCallbacks(tempSongInfo, SongInfoEvent.PlayOrPaused);
       }
     },
   );
@@ -247,9 +322,7 @@ const registerProvider = (win: BrowserWindow) => {
     });
 
     if (tempSongInfo) {
-      for (const c of callbacks) {
-        c(tempSongInfo, SongInfoEvent.TimeChanged);
-      }
+      notifyCallbacks(tempSongInfo, SongInfoEvent.TimeChanged);
     }
   });
 };

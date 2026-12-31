@@ -95,9 +95,8 @@ const [path, script] = ipcRenderer.sendSync('get-renderer-script') as [
   string | null,
   string,
 ];
-let blocked = true;
 if (path) {
-  webFrame.executeJavaScriptInIsolatedWorld(
+  void webFrame.executeJavaScriptInIsolatedWorld(
     0,
     [
       {
@@ -106,11 +105,7 @@ if (path) {
       },
     ],
     true,
-    () => (blocked = false),
   );
 } else {
-  webFrame.executeJavaScript(script, true, () => (blocked = false));
+  void webFrame.executeJavaScript(script, true);
 }
-
-// HACK: Wait for the script to be executed
-while (blocked);

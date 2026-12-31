@@ -280,7 +280,7 @@ const appVersion = app?.getVersion?.();
 const safeProjectVersion =
   (appVersion && semver.valid(appVersion)) ||
   (appVersion && semver.coerce(appVersion)?.version) ||
-  '3.11.5';
+  '3.11.10';
 
 export const store = new Store({
   defaults: {

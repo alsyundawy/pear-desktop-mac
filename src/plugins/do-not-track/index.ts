@@ -42,17 +42,19 @@ export interface TrackerBlockerConfig {
   disableDefaultLists: boolean;
 }
 
+const defaultConfig: TrackerBlockerConfig = {
+  enabled: true,
+  cache: true,
+  blocker: blockers.InPlayer,
+  additionalBlockLists: [],
+  disableDefaultLists: false,
+};
+
 export default createPlugin({
   name: () => t('plugins.do-not-track.name'),
   description: () => t('plugins.do-not-track.description'),
   restartNeeded: false,
-  config: {
-    enabled: true,
-    cache: true,
-    blocker: blockers.InPlayer,
-    additionalBlockLists: [],
-    disableDefaultLists: false,
-  } as TrackerBlockerConfig,
+  config: defaultConfig,
   menu: async ({ getConfig, setConfig }) => {
     const config = await getConfig();
 

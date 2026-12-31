@@ -7,6 +7,7 @@ export default createPlugin<
   unknown,
   {
     observer?: MutationObserver;
+    active: boolean;
     start(): void;
     stop(): void;
   }
@@ -15,11 +16,14 @@ export default createPlugin<
   description: () => t('plugins.skip-disliked-songs.description'),
   restartNeeded: false,
   renderer: {
+    active: false,
     start() {
-      waitForElement<HTMLElement>('#like-button-renderer').then(
-        (dislikeBtn) => {
+      this.active = true;
+      void waitForElement<HTMLElement>('#like-button-renderer')
+        .then((dislikeBtn) => {
+          if (!this.active) return;
           this.observer = new MutationObserver(() => {
-            if (dislikeBtn?.getAttribute('like-status') == 'DISLIKE') {
+            if (dislikeBtn?.getAttribute('like-status') === 'DISLIKE') {
               document
                 .querySelector<HTMLButtonElement>('yt-icon-button.next-button')
                 ?.click();
@@ -27,14 +31,17 @@ export default createPlugin<
           });
           this.observer.observe(dislikeBtn, {
             attributes: true,
+            attributeFilter: ['like-status'],
             childList: false,
             subtree: false,
           });
-        },
-      );
+        })
+        .catch(() => {});
     },
     stop() {
+      this.active = false;
       this.observer?.disconnect();
+      this.observer = undefined;
     },
   },
 });

@@ -13,3 +13,5 @@ repeats, or there is no next song, playback stays paused.
 This uses YouTube Music's Explicit metadata, so unlabelled content is not
 filtered. Detection happens when track metadata becomes available; a brief
 start of audio may be heard before a skip.
+
+_Verified compatible with Pear Desktop Mac `v3.11.10` (added in `3.11.9`)._

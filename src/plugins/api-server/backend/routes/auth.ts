@@ -11,16 +11,37 @@ import type { JWTPayload } from '../scheme';
 import type { HonoApp } from '../types';
 import type { BackendContext } from '@/types/contexts';
 
+const CLIENT_ID_SCHEMA = z
+  .string()
+  .trim()
+  .min(1)
+  .max(128)
+  .refine(
+    (value) => {
+      for (const ch of value) {
+        const code = ch.charCodeAt(0);
+        if (code < 32 || code === 127) {
+          return false;
+        }
+      }
+      return true;
+    },
+    { message: 'Client ID must not contain control characters' },
+  );
+
+const pendingApprovals = new Map<string, Promise<boolean>>();
+
 const routes = {
   request: createRoute({
     method: 'post',
     path: '/auth/{id}',
-    summary: '',
-    description: '',
+    summary: 'Request API access token',
+    description:
+      'Authorizes a client ID (prompting the user when authStrategy is AUTH_AT_FIRST) and returns a signed HS256 JWT access token.',
     security: [],
     request: {
       params: z.object({
-        id: z.string(),
+        id: CLIENT_ID_SCHEMA,
       }),
     },
     responses: {
@@ -37,6 +58,9 @@ const routes = {
       403: {
         description: 'Forbidden',
       },
+      503: {
+        description: 'API server signing secret is not initialized',
+      },
     },
   }),
 };
@@ -47,45 +71,65 @@ export const register = (
 ) => {
   app.openapi(routes.request, async (ctx) => {
     const config = await getConfig();
-    const { id } = ctx.req.param();
+    if (!config.secret) {
+      ctx.status(503);
+      return ctx.body(null);
+    }
+
+    const { id } = ctx.req.valid('param');
 
     if (config.authorizedClients.includes(id)) {
-      // SKIP CHECK
+      // Already authorized
     } else if (config.authStrategy === AuthStrategy.AUTH_AT_FIRST) {
-      const result = await dialog.showMessageBox({
-        title: t('plugins.api-server.dialog.request.title'),
-        message: t('plugins.api-server.dialog.request.message', {
-          origin: getConnInfo(ctx).remote.address,
-          ID: id,
-        }),
-        buttons: [
-          t('plugins.api-server.dialog.request.buttons.allow'),
-          t('plugins.api-server.dialog.request.buttons.deny'),
-        ],
-        defaultId: 1,
-        cancelId: 1,
-      });
+      let approval = pendingApprovals.get(id);
+      if (!approval) {
+        const origin = getConnInfo(ctx).remote.address ?? 'unknown';
+        approval = dialog
+          .showMessageBox({
+            title: t('plugins.api-server.dialog.request.title'),
+            message: t('plugins.api-server.dialog.request.message', {
+              origin,
+              ID: id,
+            }),
+            buttons: [
+              t('plugins.api-server.dialog.request.buttons.allow'),
+              t('plugins.api-server.dialog.request.buttons.deny'),
+            ],
+            defaultId: 1,
+            cancelId: 1,
+          })
+          .then((result) => result.response === 0)
+          .finally(() => {
+            pendingApprovals.delete(id);
+          });
+        pendingApprovals.set(id, approval);
+      }
 
-      if (result.response === 1) {
+      if (!(await approval)) {
         ctx.status(403);
         return ctx.body(null);
       }
     } else if (config.authStrategy === AuthStrategy.NONE) {
-      // SKIP CHECK
+      // Authorization disabled by user configuration
+    } else {
+      ctx.status(403);
+      return ctx.body(null);
     }
 
-    if (!config.authorizedClients.includes(id)) {
+    const latestConfig = await getConfig();
+    if (!latestConfig.authorizedClients.includes(id)) {
       setConfig({
-        authorizedClients: [...config.authorizedClients, id],
+        authorizedClients: [...latestConfig.authorizedClients, id],
       });
     }
 
     const token = await sign(
       {
         id,
-        iat: ~~(Date.now() / 1000),
+        iat: Math.floor(Date.now() / 1000),
       } satisfies JWTPayload,
-      config.secret,
+      latestConfig.secret,
+      'HS256',
     );
 
     ctx.status(200);

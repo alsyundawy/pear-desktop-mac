@@ -362,7 +362,7 @@ export const mainMenuTemplate = async (
                         'options.themes',
                         config
                           .get('options.themes')
-                          ?.filter((t) => t !== theme) ?? [],
+                          ?.filter((themePath) => themePath !== theme) ?? [],
                       );
                       await innerRefreshMenu();
                     }
@@ -375,12 +375,18 @@ export const mainMenuTemplate = async (
                   ),
                   type: 'normal',
                   async click() {
-                    const { filePaths } = await dialog.showOpenDialog({
-                      filters: [{ name: 'CSS Files', extensions: ['css'] }],
-                      properties: ['openFile', 'multiSelections'],
-                    });
-                    if (filePaths) {
-                      config.set('options.themes', filePaths);
+                    const { canceled, filePaths } = await dialog.showOpenDialog(
+                      {
+                        filters: [{ name: 'CSS Files', extensions: ['css'] }],
+                        properties: ['openFile', 'multiSelections'],
+                      },
+                    );
+                    if (!canceled && filePaths.length > 0) {
+                      const existing = config.get('options.themes') ?? [];
+                      const merged = Array.from(
+                        new Set([...existing, ...filePaths]),
+                      );
+                      config.set('options.themes', merged);
                       await innerRefreshMenu();
                     }
                   },
@@ -392,12 +398,12 @@ export const mainMenuTemplate = async (
         {
           label: t('main.menu.options.submenu.single-instance-lock'),
           type: 'checkbox',
-          checked: true,
+          checked: app.hasSingleInstanceLock(),
           click(item: MenuItem) {
             if (!item.checked && app.hasSingleInstanceLock()) {
               app.releaseSingleInstanceLock();
             } else if (item.checked && !app.hasSingleInstanceLock()) {
-              app.requestSingleInstanceLock();
+              item.checked = app.requestSingleInstanceLock();
             }
           },
         },
@@ -419,6 +425,7 @@ export const mainMenuTemplate = async (
                 click(item) {
                   config.setMenuOption('options.hideMenu', item.checked);
                   if (item.checked && !config.get('options.hideMenuWarned')) {
+                    config.set('options.hideMenuWarned', true);
                     void dialog.showMessageBox(win, {
                       type: 'info',
                       title: t(
@@ -509,7 +516,7 @@ export const mainMenuTemplate = async (
               type: 'normal',
               click() {
                 const url = 'https://bit.ly/48n5YF7';
-                void shell.openExternal(url);
+                void shell.openExternal(url).catch(() => {});
               },
             } as Electron.MenuItemConstructorOptions,
           ].concat(
@@ -519,10 +526,10 @@ export const mainMenuTemplate = async (
                   label: `${langResources[lang].translation.language?.name ?? 'Unknown'} (${langResources[lang].translation.language?.['local-name'] ?? 'Unknown'})`,
                   type: 'checkbox',
                   checked: (config.get('options.language') ?? 'en') === lang,
-                  click() {
+                  async click() {
                     config.setMenuOption('options.language', lang);
-                    void refreshMenu(win);
-                    void setLanguage(lang);
+                    await setLanguage(lang);
+                    await refreshMenu(win);
                     void dialog.showMessageBox(win, {
                       title: t(
                         'main.menu.options.submenu.language.dialog.title',
@@ -774,7 +781,7 @@ export const setApplicationMenu = async (win: Electron.BrowserWindow) => {
   Menu.setApplicationMenu(menu);
 };
 
-async function setProxy(item: Electron.MenuItem, win: BrowserWindow) {
+async function setProxy(_item: Electron.MenuItem, win: BrowserWindow) {
   const output = await prompt(
     {
       title: t(
@@ -798,10 +805,6 @@ async function setProxy(item: Electron.MenuItem, win: BrowserWindow) {
   );
 
   if (typeof output === 'string') {
-    config.setMenuOption('options.proxy', output);
-    item.checked = output !== '';
-  } else {
-    // User pressed cancel
-    item.checked = !item.checked; // Reset checkbox
+    config.setMenuOption('options.proxy', output.trim());
   }
 }

@@ -2,8 +2,10 @@ import i18next from 'i18next';
 
 import { setTheme } from 'mdui/functions/setTheme.js';
 import 'mdui/mdui.css';
-import 'mdui';
+import 'mdui/components/button-icon.js';
+import 'mdui/components/tooltip.js';
 
+import { getAudioGraph } from './providers/audio-graph';
 import { startingPages } from './providers/extracted-data';
 import { setupSongInfo } from './providers/song-info-front';
 import {
@@ -42,6 +44,7 @@ async function listenForApiLoad() {
   if (!isApiLoaded) {
     api = document.querySelector('#movie_player');
     if (api) {
+      isApiLoaded = true;
       await onApiLoaded();
 
       return;
@@ -292,31 +295,36 @@ async function onApiLoaded() {
       const searchBox =
         document.querySelector<SearchBoxElement>('ytmusic-search-box');
 
-      if (!app || !searchBox) return;
+      if (!app || !searchBox) {
+        window.ipcRenderer.send('peard:search-results', undefined);
+        return;
+      }
 
-      const result = await app.networkManager.fetch<
-        unknown,
-        {
-          query: string;
-          params?: string;
-          continuation?: string;
-          suggestStats?: unknown;
-        }
-      >('/search', {
-        query,
-        params,
-        continuation,
-        suggestStats: searchBox.getSearchboxStats(),
-      });
+      try {
+        const result = await app.networkManager.fetch<
+          unknown,
+          {
+            query: string;
+            params?: string;
+            continuation?: string;
+            suggestStats?: unknown;
+          }
+        >('/search', {
+          query,
+          params,
+          continuation,
+          suggestStats: searchBox.getSearchboxStats(),
+        });
 
-      window.ipcRenderer.send('peard:search-results', result);
+        window.ipcRenderer.send('peard:search-results', result);
+      } catch {
+        window.ipcRenderer.send('peard:search-results', undefined);
+      }
     },
   );
 
-  const video = document.querySelector('video')!;
-  const audioContext = new AudioContext();
-  const audioSource = audioContext.createMediaElementSource(video);
-  audioSource.connect(audioContext.destination);
+  const video = document.querySelector('video');
+  const sharedGraph = video ? getAudioGraph(video) : null;
 
   await Promise.all(
     Object.entries(getAllLoadedRendererPlugins()).map(async ([id, plugin]) => {
@@ -333,28 +341,37 @@ async function onApiLoaded() {
   }
 
   const audioCanPlayEventDispatcher = () => {
+    if (!sharedGraph) return;
     document.dispatchEvent(
       new CustomEvent('peard:audio-can-play', {
         detail: {
-          audioContext,
-          audioSource,
+          audioContext: sharedGraph.context,
+          audioSource: sharedGraph.source,
         },
       }),
     );
   };
 
+  let canPlayPending = false;
+  const onCanPlayThrough = () => {
+    canPlayPending = false;
+    audioCanPlayEventDispatcher();
+  };
+
   const loadstartListener = () => {
-    // Emit "audioCanPlay" for each video
-    video.addEventListener('canplaythrough', audioCanPlayEventDispatcher, {
+    if (!video || canPlayPending) return;
+    canPlayPending = true;
+    // Emit "audioCanPlay" for each video without stacking duplicate listeners
+    video.addEventListener('canplaythrough', onCanPlayThrough, {
       once: true,
     });
   };
 
-  if (video.readyState === 4 /* HAVE_ENOUGH_DATA (loaded) */) {
+  if (video?.readyState === 4 /* HAVE_ENOUGH_DATA (loaded) */) {
     audioCanPlayEventDispatcher();
   }
 
-  video.addEventListener('loadstart', loadstartListener, { passive: true });
+  video?.addEventListener('loadstart', loadstartListener, { passive: true });
 
   window.ipcRenderer.send('peard:player-api-loaded');
 
@@ -375,9 +392,11 @@ async function onApiLoaded() {
       'iron-iconset-svg[name="yt-sys-icons"] #\u0079\u006f\u0075\u0074\u0075\u0062\u0065_music_monochrome',
     );
     if (upgradeBtnIcon) {
-      const path = upgradeBtnIcon.firstChild as SVGPathElement;
-      const data = path.getAttribute('d')!.substring(0, 15);
-      selector = `ytmusic-guide-entry-renderer:has(> tp-yt-paper-item > yt-icon path[d^="${data}"])`;
+      const path = upgradeBtnIcon.firstChild as SVGPathElement | null;
+      const data = path?.getAttribute('d')?.substring(0, 15);
+      if (data) {
+        selector = `ytmusic-guide-entry-renderer:has(> tp-yt-paper-item > yt-icon path[d^="${CSS.escape(data)}"])`;
+      }
     }
 
     const styles = document.createElement('style');
@@ -484,7 +503,11 @@ const main = async () => {
   // Setup back to front logger
   if (window.electronIs.dev()) {
     window.ipcRenderer.on('log', (_event, log: string) => {
-      console.log(JSON.parse(log));
+      try {
+        console.log(JSON.parse(log));
+      } catch {
+        console.log(log);
+      }
     });
   }
 };

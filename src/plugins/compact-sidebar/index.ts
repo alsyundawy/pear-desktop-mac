@@ -5,8 +5,10 @@ export default createPlugin<
   unknown,
   unknown,
   {
+    didToggle: boolean;
     getCompactSidebar: () => HTMLElement | null;
     isCompactSidebarDisabled: () => boolean;
+    toggleGuide: () => void;
   }
 >({
   name: () => t('plugins.compact-sidebar.name'),
@@ -16,6 +18,7 @@ export default createPlugin<
     enabled: false,
   },
   renderer: {
+    didToggle: false,
     getCompactSidebar: () => document.querySelector('#mini-guide'),
     isCompactSidebarDisabled() {
       const compactSidebar = this.getCompactSidebar();
@@ -24,19 +27,29 @@ export default createPlugin<
         window.getComputedStyle(compactSidebar).display === 'none'
       );
     },
+    toggleGuide() {
+      document
+        .querySelector<HTMLButtonElement>(
+          'ytmusic-nav-bar #guide-button #button, ytmusic-nav-bar #button',
+        )
+        ?.click();
+    },
     start() {
       if (this.isCompactSidebarDisabled()) {
-        document.querySelector<HTMLButtonElement>('#button')?.click();
+        this.toggleGuide();
+        this.didToggle = true;
       }
     },
     stop() {
-      if (this.isCompactSidebarDisabled()) {
-        document.querySelector<HTMLButtonElement>('#button')?.click();
+      if (this.didToggle && !this.isCompactSidebarDisabled()) {
+        this.toggleGuide();
       }
+      this.didToggle = false;
     },
     onConfigChange() {
       if (this.isCompactSidebarDisabled()) {
-        document.querySelector<HTMLButtonElement>('#button')?.click();
+        this.toggleGuide();
+        this.didToggle = true;
       }
     },
   },
