@@ -48,6 +48,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VALIDATE_ALL_CODEBASE: false
           FILTER_REGEX_EXCLUDE: "(src/i18n/.*|dist/.*|pack/.*|patches/.*|src/index\\.html|src/plugins/.*/templates/.*\\.html)"
+          LINTER_RULES_PATH: .github/linters
+          CSS_FILE_NAME: .stylelintrc.json
           # Run only checks not already covered by MegaLinter or ci.yml
           VALIDATE_CSS: true
           VALIDATE_HTML: true
