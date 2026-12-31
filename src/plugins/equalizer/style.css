@@ -161,7 +161,7 @@
   font-size: 12px;
 }
 
-@media (max-width: 620px) {
+@media (width <= 620px) {
   .sui-eq__legend {
     align-items: flex-start;
     flex-direction: column;
@@ -172,7 +172,7 @@
   }
 }
 
-@media (max-width: 420px) {
+@media (width <= 420px) {
   .sui-eq__control {
     flex-wrap: wrap;
   }
@@ -184,11 +184,6 @@
   .sui-eq__number {
     max-width: 100%;
   }
-}
-
-.sui-eq-presets__import:focus-within {
-  outline: 2px solid var(--sui-primary, #fff);
-  outline-offset: 2px;
 }
 
 .sui-eq-presets {
@@ -237,6 +232,11 @@
   display: inline-flex;
   align-items: center;
   cursor: pointer;
+}
+
+.sui-eq-presets__import:focus-within {
+  outline: 2px solid var(--sui-primary, #fff);
+  outline-offset: 2px;
 }
 
 .sui-eq-presets__import input {

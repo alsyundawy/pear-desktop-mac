@@ -1,0 +1,11 @@
+rules:
+  dangerous-triggers:
+    ignore:
+      # Guarded by author_association (OWNER/MEMBER) and non-bot checks
+      - issue-triage.yml
+      # Guarded by head.repo.full_name == github.repository and non-draft check
+      - reviewdog.yml
+  cache-poisoning:
+    ignore:
+      # Release builds run only on trusted v* tags / maintainer workflow_dispatch
+      - release-macos.yml
